@@ -1,0 +1,98 @@
+// Lệnh điều khiển cho app thanh menu (và dùng tay được):
+//   node src/dieu-khien.mjs trang-thai            JSON tình trạng mọi Trang
+//   node src/dieu-khien.mjs tam-dung <ma> <giờ>   tạm dừng Trang (vd. 24)
+//   node src/dieu-khien.mjs bo-tam-dung <ma>
+//   node src/dieu-khien.mjs bat <ma> | tat <ma>   bật / tắt Trang trong lịch (ghi vào data/config.json)
+//   node src/dieu-khien.mjs thu-ai                gọi thử AI bằng khoá trong cấu hình
+import fs from 'node:fs';
+import path from 'node:path';
+import { DATA, docCauHinh, layTrang, phutVN, doiPhut, ngayVN } from './lib/chung.mjs';
+import { docSo, demHomNay, dangTamDung, tamDung, boTamDung } from './lib/so-ghi.mjs';
+import { dangChay } from './lib/khoa-chay.mjs';
+import { goiAI } from './lib/cham-bai.mjs';
+
+const [lenh, ma, thamSo] = process.argv.slice(2);
+
+function ghiCauHinh(sua) {
+  const p = path.join(DATA, 'config.json');
+  const cfg = JSON.parse(fs.readFileSync(p, 'utf-8'));
+  sua(cfg);
+  fs.writeFileSync(p + '.tmp', JSON.stringify(cfg, null, 2) + '\n', { mode: 0o600 });
+  fs.renameSync(p + '.tmp', p);
+}
+
+function mocKeTiep(lich, bay = phutVN()) {
+  const ds = (lich || []).map((m) => [m, doiPhut(m)]).sort((a, b) => a[1] - b[1]);
+  if (!ds.length) return null;
+  const x = ds.find(([, p]) => p > bay);
+  return x ? `hôm nay ${x[0]}` : `mai ${ds[0][0]}`;
+}
+
+function trangThai() {
+  const cfg = docCauHinh();
+  const so = docSo();
+  const hom = ngayVN();
+  const ganNhat = (t) => so.filter((x) => x.trang === t.ma && (x.loai === 'cam_xuc' || x.loai === 'binh_luan')).at(-1);
+  return {
+    gioHoatDong: `${cfg.gioHoatDong?.batDau ?? '06:30'}–${cfg.gioHoatDong?.ketThuc ?? '22:00'}`,
+    trang: cfg.trang.map((t) => {
+      const loiHom = so.filter((x) => x.trang === t.ma && x.loai === 'loi' && ngayVN(new Date(x.ts)) === hom);
+      return {
+        ma: t.ma,
+        ten: t.ten,
+        bat: !!t.bat,
+        camXuc: demHomNay(t.ma, 'cam_xuc', so),
+        camXucToiDa: t.moiNgay?.camXuc ?? 20,
+        binhLuan: demHomNay(t.ma, 'binh_luan', so),
+        binhLuanToiDa: t.moiNgay?.binhLuan ?? 8,
+        loi: loiHom.length,
+        loiCuoi: loiHom.at(-1)?.ghiChu ?? null,
+        lich: t.lich || [],
+        keTiep: t.bat ? mocKeTiep(t.lich) : null,
+        tamDung: dangTamDung(t.ma),
+        dangChay: dangChay(t.ma),
+        coHoSo: fs.existsSync(path.join(DATA, 'ho-so', t.ma, 'Default', 'Cookies')),
+        ganNhat: ganNhat(t) ? { ts: ganNhat(t).ts, loai: ganNhat(t).loai, tacGia: ganNhat(t).tacGia } : null,
+        binhLuanGanDay: so
+          .filter((x) => x.trang === t.ma && x.loai === 'binh_luan')
+          .slice(-5)
+          .reverse()
+          .map((x) => ({ ts: x.ts, tacGia: x.tacGia, noiDung: x.noiDung, link: x.link ?? null })),
+      };
+    }),
+  };
+}
+
+switch (lenh) {
+  case 'trang-thai':
+    console.log(JSON.stringify(trangThai()));
+    break;
+  case 'tam-dung':
+    layTrang(docCauHinh(), ma);
+    tamDung(ma, Number(thamSo) || 24, 'tạm dừng tay từ app');
+    console.log(`Đã tạm dừng ${ma} ${Number(thamSo) || 24} giờ`);
+    break;
+  case 'bo-tam-dung':
+    boTamDung(ma);
+    console.log(`Đã bỏ tạm dừng ${ma}`);
+    break;
+  case 'bat':
+  case 'tat':
+    ghiCauHinh((cfg) => (layTrang(cfg, ma).bat = lenh === 'bat'));
+    console.log(`${ma}: ${lenh === 'bat' ? 'đã bật' : 'đã tắt'} trong lịch`);
+    break;
+  case 'thu-ai': {
+    const t0 = Date.now();
+    try {
+      const tl = await goiAI(docCauHinh().ai, 'Trả lời đúng một chữ: OK');
+      console.log(`AI trả lời sau ${((Date.now() - t0) / 1000).toFixed(1)} giây: ${String(tl).trim().slice(0, 80)}`);
+    } catch (e) {
+      console.error(`AI lỗi: ${e.message}`);
+      process.exit(1);
+    }
+    break;
+  }
+  default:
+    console.error('Lệnh: trang-thai | tam-dung <ma> <giờ> | bo-tam-dung <ma> | bat <ma> | tat <ma> | thu-ai');
+    process.exit(1);
+}

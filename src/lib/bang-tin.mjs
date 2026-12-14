@@ -1,0 +1,255 @@
+// Đọc bảng tin Facebook và tương tác với từng bài ngay trên bảng tin (không mở trang khác).
+// Mọi thao tác thay đổi trang (cuộn, rê chuột, bấm, gõ) đi qua chuột/bàn phím thật của Playwright;
+// page.evaluate chỉ dùng để ĐỌC và gắn mã data-xk cho bài.
+import { cuonChuot, diChuotToi, goChu, kiemBiChan } from './trinh-duyet.mjs';
+import { ngu, ngauNhien, nguNgauNhien } from './chung.mjs';
+
+/** Chạy trong trình duyệt: tìm các bài trên bảng tin, gắn data-xk, trả thông tin bài.
+ *  Giao diện 12/2026: mỗi bài nằm trong div[data-virtualized]; nút có data-ad-rendering-role
+ *  (profile_name, story_message, like_button, comment_button, share_button); nhãn nút có tên tác giả
+ *  ("Bày tỏ cảm xúc Thích về bài viết của X", "Bình luận về bài viết của X, 2 bình luận"). */
+function docBaiTrongTrang() {
+  const kq = [];
+  // Rút gọn link bài thành dạng ổn định (bỏ __cft__, giữ mã bài) để làm khoá chống trùng.
+  const gonLink = (h) => {
+    try {
+      const u = new URL(h);
+      for (const k of ['story_fbid', 'fbid', 'v']) if (u.searchParams.get(k)) return `${u.origin}${u.pathname}?${k}=${u.searchParams.get(k)}`;
+      return u.origin + u.pathname;
+    } catch { return h; }
+  };
+  const soTu = (t) => {
+    if (!t) return null;
+    const m = t.replace(/\s/g, '').match(/([\d.,]+)(k|K|N|tr)?/);
+    if (!m) return null;
+    let n = parseFloat(m[1].replace(',', '.'));
+    if (/k|K|N/.test(m[2] || '')) n *= 1000;
+    if (/tr/.test(m[2] || '')) n *= 1e6;
+    return Math.round(n);
+  };
+  const nhan = (el, re) => [...el.querySelectorAll('[aria-label]')].map((x) => x.getAttribute('aria-label')).find((l) => re.test(l)) || '';
+  for (const el of document.querySelectorAll('div[data-virtualized]')) {
+    if (el.offsetHeight < 150) continue;
+    if (!el.querySelector('[data-ad-rendering-role="profile_name"]')) continue;
+    const nutThich = el.querySelector('[data-ad-rendering-role="like_button"]')?.closest('[role="button"]');
+    const nhanThich = nutThich?.getAttribute('aria-label') || '';
+    const nhanBL = nhan(el, /^Bình luận về bài viết của /);
+    const nhanHanhDong = nhan(el, /^Hành động đối với bài viết này của /);
+    const tacGia =
+      (nhanBL.match(/^Bình luận về bài viết của (.+?)(, [\d.,]+\s*\S* bình luận)?$/) || [])[1] ||
+      nhanHanhDong.replace('Hành động đối với bài viết này của ', '') ||
+      (el.querySelector('[data-ad-rendering-role="profile_name"]')?.innerText || '').split('\n')[0].trim();
+    const tenDau = (el.querySelector('[data-ad-rendering-role="profile_name"]')?.innerText || '').split('\n')[0].replace(/ đã (thêm|cập nhật|chia sẻ).*$/, '').trim();
+    const chu = el.innerText || '';
+    const quangCao =
+      !nhanHanhDong ||
+      /Được tài trợ|Sponsored/.test(chu.slice(0, 500)) ||
+      !!el.querySelector('a[href*="/ads/about"], [data-ad-rendering-role="cta"]');
+    const msg = el.querySelector('[data-ad-rendering-role="story_message"]') || el.querySelector('[data-ad-preview="message"]');
+    let noiDung = msg?.innerText?.trim() || '';
+    if (!noiDung) {
+      const tieuDe = el.querySelector('[data-ad-rendering-role="title"]')?.innerText || '';
+      const moTa = el.querySelector('[data-ad-rendering-role="description"]')?.innerText || '';
+      noiDung = [tieuDe, moTa].filter(Boolean).join(' — ');
+    }
+    const link = [...el.querySelectorAll('a[href]')]
+      .map((a) => a.href)
+      .find((h) => /\/posts\/|\/permalink|story_fbid=|\/videos\/|\/reel\/|fbid=|\/share\/p\//.test(h));
+    const tongCX = [...el.querySelectorAll('[aria-label]')]
+      .map((x) => x.getAttribute('aria-label').match(/^(Thích|Yêu thích|Thương thương|Haha|Wow|Buồn|Phẫn nộ): ([\d.,]+)/))
+      .filter(Boolean)
+      .reduce((s, m) => s + (soTu(m[2]) || 0), 0);
+    if (!el.dataset.xk) el.dataset.xk = 'xk' + Math.random().toString(36).slice(2, 9);
+    kq.push({
+      id: el.dataset.xk,
+      tacGia: tacGia.trim(),
+      laNhom: !!tenDau && !tenDau.startsWith(tacGia.trim()),
+      nhom: tenDau && !tenDau.startsWith(tacGia.trim()) ? tenDau : null,
+      noiDung: noiDung.slice(0, 1500),
+      link: link ? gonLink(link) : null,
+      coMedia: !!el.querySelector('img[src*="scontent"], video'),
+      quangCao,
+      coNutThich: /^Bày tỏ cảm xúc Thích về bài viết/.test(nhanThich),
+      daThaCamXuc: !!nhanThich && !/^Bày tỏ cảm xúc Thích về bài viết/.test(nhanThich),
+      nhanThich,
+      soCamXuc: tongCX || null,
+      soBinhLuan: soTu((nhanBL.match(/, ([\d.,]+\s*\S*) bình luận$/) || [])[1]) ?? 0,
+    });
+  }
+  return kq;
+}
+
+/** Khoá chống trùng: link bài nếu có, không thì tác giả + đầu nội dung. */
+export function khoaBai(b) {
+  if (b.link) return b.link;
+  return `${b.tacGia}|${(b.noiDung || '').replace(/\s+/g, ' ').slice(0, 120)}`;
+}
+
+export async function luotBangTin(page, { cuon = 10 } = {}) {
+  await page.goto('https://www.facebook.com/', { waitUntil: 'domcontentloaded' });
+  await nguNgauNhien(3000, 6000);
+  const chan = await kiemBiChan(page);
+  if (chan) throw new Error(`BI_CHAN ${chan}`);
+  const theoId = new Map();
+  for (let i = 0; i < cuon; i++) {
+    await cuonChuot(page, ngauNhien(2, 5));
+    await nguNgauNhien(1200, 3500); // dừng đọc
+    for (const b of await page.evaluate(docBaiTrongTrang)) theoId.set(b.id, { ...b, thuTu: theoId.get(b.id)?.thuTu ?? theoId.size });
+  }
+  return [...theoId.values()];
+}
+
+/** Lọc bài có thể đưa cho AI chấm. */
+export function locBai(bai, daXuLy) {
+  const thay = new Set();
+  return bai.filter((b) => {
+    if (b.quangCao || !b.coNutThich || b.daThaCamXuc) return false;
+    if (!b.tacGia || (!b.noiDung && !b.coMedia)) return false;
+    const k = khoaBai(b);
+    if (thay.has(k) || daXuLy(k)) return false;
+    thay.add(k);
+    return true;
+  });
+}
+
+/** Cuộn chuột ngược về đầu bảng tin (không tải lại trang, để giữ nguyên các bài đã chấm). */
+export async function veDauBangTin(page) {
+  for (let i = 0; i < 80; i++) {
+    if ((await page.evaluate(() => window.scrollY)) < 300) break;
+    await page.mouse.wheel(0, -ngauNhien(900, 1400));
+    await ngu(ngauNhien(120, 300));
+  }
+  await nguNgauNhien(800, 1500);
+}
+
+/** Đưa bài vào giữa màn hình. Facebook gỡ các bài ở xa khỏi DOM (data-virtualized) và gắn lại khi
+ *  cuộn tới, nên bài được xử lý theo thứ tự trên bảng tin: từ chỗ đang đứng cuộn dần xuống, mỗi bước
+ *  đọc lại và nhận ra bài theo khoá (link, hoặc tác giả + đầu nội dung). */
+async function dungBai(page, id, khoa) {
+  for (let lan = 0; lan < 60; lan++) {
+    const bai = page.locator(`[data-xk="${id}"]`);
+    if ((await bai.count()) > 0) {
+      await bai.scrollIntoViewIfNeeded();
+      await nguNgauNhien(800, 2000);
+      return bai;
+    }
+    if (!khoa) return null;
+    const lai = (await page.evaluate(docBaiTrongTrang)).find((x) => khoaBai(x) === khoa);
+    if (lai) {
+      id = lai.id;
+      continue;
+    }
+    await page.mouse.wheel(0, ngauNhien(500, 800));
+    await ngu(ngauNhien(500, 1000));
+  }
+  return null;
+}
+
+const NUT_THICH = '[role="button"][aria-label^="Bày tỏ cảm xúc Thích về bài viết"]';
+const nhanNutThich = (bai) =>
+  bai
+    .locator('[data-ad-rendering-role="like_button"]')
+    .first()
+    .evaluate((e) => e.closest('[role="button"]')?.getAttribute('aria-label') || '')
+    .catch(() => '');
+
+/** Thả cảm xúc cho bài. thu=true: chỉ rê chuột mở thanh cảm xúc để kiểm, không bấm.
+ *  Trả về cảm xúc đã thả ('đã có' nếu bài đã có cảm xúc của Trang), hoặc ném lỗi. */
+export async function thaCamXuc(page, id, camXuc = 'Thích', { thu = false, khoa } = {}) {
+  const bai = await dungBai(page, id, khoa);
+  if (!bai) throw new Error('bài không còn trên bảng tin');
+  const nut = bai.locator(NUT_THICH).first();
+  if ((await nut.count()) === 0) return 'đã có';
+  await diChuotToi(page, nut);
+  if (camXuc === 'Thích' && !thu) {
+    await nguNgauNhien(400, 1200);
+    await nut.click();
+  } else {
+    await nut.hover();
+    await nguNgauNhien(1800, 2600);
+    const chon = page.locator(`[role="button"][aria-label="${camXuc}"]`).last();
+    const thay = (await chon.count()) > 0 && (await chon.isVisible().catch(() => false));
+    if (thu) {
+      await page.mouse.move(20, 400, { steps: 10 }); // rời chuột, thanh cảm xúc tự đóng
+      return thay ? `thử: thấy nút ${camXuc}` : `thử: KHÔNG thấy nút ${camXuc}`;
+    }
+    if (!thay) {
+      await nut.click(); // thanh cảm xúc không hiện → dùng Thích
+      camXuc = 'Thích';
+    } else {
+      await diChuotToi(page, chon);
+      await nguNgauNhien(200, 600);
+      await chon.click();
+    }
+  }
+  await nguNgauNhien(1500, 2500);
+  const nhan = await nhanNutThich(bai);
+  if (!nhan || /^Bày tỏ cảm xúc Thích về bài viết/.test(nhan)) throw new Error(`thả cảm xúc chưa ăn (nút: "${nhan}")`);
+  return camXuc;
+}
+
+/** Tìm ô soạn bình luận đang mở (trong hộp thoại hoặc ngay trong bài) có ghi "dưới tên …". */
+async function timOSoan(page, bai) {
+  const loc = '[contenteditable="true"][role="textbox"]';
+  for (const vung of [page.locator('[role="dialog"]').last(), bai]) {
+    const o = vung.locator(loc);
+    const n = await o.count().catch(() => 0);
+    for (let i = n - 1; i >= 0; i--) {
+      const x = o.nth(i);
+      if (!(await x.isVisible().catch(() => false))) continue;
+      const nhan = ((await x.getAttribute('aria-label')) || '') + ' ' + ((await x.getAttribute('aria-placeholder')) || '');
+      const giu = await x.evaluate((e) => e.closest('form')?.innerText || '').catch(() => '');
+      return { o: x, nhan: (nhan + ' ' + giu).trim() };
+    }
+  }
+  return null;
+}
+
+/** Bình luận dưới tên Trang. Kiểm đúng danh nghĩa Trang trước khi gõ, kiểm chữ trước khi Enter. */
+export async function binhLuan(page, id, cau, tenTrang, { thu = false, khoa } = {}) {
+  const bai = await dungBai(page, id, khoa);
+  if (!bai) throw new Error('bài không còn trên bảng tin');
+  const nutBL = bai.locator('[role="button"][aria-label^="Bình luận về bài viết"], [data-ad-rendering-role="comment_button"]').first();
+  if ((await nutBL.count()) === 0) throw new Error('không thấy nút Bình luận');
+  await diChuotToi(page, nutBL);
+  await nguNgauNhien(500, 1400);
+  await nutBL.click();
+  await nguNgauNhien(2000, 3500);
+
+  const s = await timOSoan(page, bai);
+  if (!s) throw new Error('không mở được ô bình luận');
+  if (!s.nhan.includes(tenTrang)) {
+    await page.keyboard.press('Escape');
+    throw new Error(`SAI_DANH_TINH ô bình luận ghi "${s.nhan.slice(0, 80)}", không phải "${tenTrang}"`);
+  }
+  await s.o.click();
+  await nguNgauNhien(600, 1500);
+  await goChu(page, cau);
+  await nguNgauNhien(800, 1800);
+  const daGo = (await s.o.innerText()).replace(/\s+/g, ' ').trim();
+  if (daGo !== cau.replace(/\s+/g, ' ').trim()) {
+    await page.keyboard.press('Meta+A');
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Escape');
+    throw new Error(`chữ trong ô không khớp: "${daGo.slice(0, 80)}"`);
+  }
+  if (thu) {
+    await page.keyboard.press('Meta+A');
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Escape');
+    return 'thu';
+  }
+  await page.keyboard.press('Enter');
+  await nguNgauNhien(3000, 5000);
+  const chan = await kiemBiChan(page);
+  if (chan) throw new Error(`BI_CHAN ${chan}`);
+  const conChu = (await s.o.innerText().catch(() => '')).trim();
+  if (conChu) throw new Error('ô bình luận vẫn còn chữ — có thể chưa đăng');
+  await nguNgauNhien(1000, 2500);
+  // đóng hộp thoại bài (nếu có) để quay về bảng tin
+  if ((await page.locator('[role="dialog"]').count()) > 0) {
+    await page.keyboard.press('Escape');
+    await ngu(ngauNhien(800, 1600));
+  }
+  return 'ok';
+}

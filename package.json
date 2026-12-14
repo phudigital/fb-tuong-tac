@@ -1,0 +1,19 @@
+{
+  "name": "xay-kenh-facebook",
+  "version": "0.2.0",
+  "description": "Tương tác Facebook dưới tên Fanpage: lướt bảng tin, AI chấm bài, tự thả cảm xúc + bình luận theo lịch (tương tự xbot Mode D).",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dang-nhap": "node src/dang-nhap.mjs",
+    "thu": "node src/chay-mot-luot.mjs --thu",
+    "chay": "node src/chay-mot-luot.mjs",
+    "lich": "node src/lich.mjs",
+    "tinh-trang": "node src/tinh-trang.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.49.0"
+  }
+}

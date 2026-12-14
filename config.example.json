@@ -1,0 +1,34 @@
+{
+  "ai": {
+    "provider": "deepseek",
+    "apiKey": "sk-...",
+    "model": ""
+  },
+  "gioHoatDong": { "batDau": "06:30", "ketThuc": "22:00" },
+  "zalo": true,
+  "headless": true,
+  "trang": [
+    {
+      "ma": "fb-sooi",
+      "ten": "Số Ơi",
+      "bat": true,
+      "gioiThieu": "Fanpage Số Ơi (sooi.digital): chia sẻ mẹo công nghệ, số hoá, AI dễ hiểu cho người kinh doanh nhỏ và người đi làm.",
+      "giongVan": "Thân thiện, gần gũi, hơi dí dỏm, xưng 'Số Ơi' hoặc 'mình'. Không khoe dịch vụ, không chào hàng.",
+      "chuDeUuTien": ["công nghệ", "AI", "kinh doanh nhỏ", "marketing", "đời sống văn phòng", "mẹo hay"],
+      "lich": ["08:40", "12:20", "20:10"],
+      "moiLuot": { "cuon": 10, "binhLuan": 3, "camXuc": 6 },
+      "moiNgay": { "binhLuan": 8, "camXuc": 20 }
+    },
+    {
+      "ma": "fb-tap-hoa-nong-trang",
+      "ten": "Miền Tây Mình Thương",
+      "bat": true,
+      "gioiThieu": "Fanpage Miền Tây Mình Thương: cảnh quê, món ăn, đời sống miền Tây sông nước.",
+      "giongVan": "Giọng miền Tây mộc mạc, vui vẻ ('nha', 'nè', 'dữ thần', 'hen' — không lạm dụng), xưng 'tui' hoặc 'mình'.",
+      "chuDeUuTien": ["miền Tây", "quê", "món ăn", "nông sản", "gia đình", "du lịch"],
+      "lich": ["07:50", "11:40", "19:30"],
+      "moiLuot": { "cuon": 10, "binhLuan": 3, "camXuc": 6 },
+      "moiNgay": { "binhLuan": 8, "camXuc": 20 }
+    }
+  ]
+}
