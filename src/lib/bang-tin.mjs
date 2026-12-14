@@ -125,7 +125,7 @@ export async function veDauBangTin(page) {
 /** Đưa bài vào giữa màn hình. Facebook gỡ các bài ở xa khỏi DOM (data-virtualized) và gắn lại khi
  *  cuộn tới, nên bài được xử lý theo thứ tự trên bảng tin: từ chỗ đang đứng cuộn dần xuống, mỗi bước
  *  đọc lại và nhận ra bài theo khoá (link, hoặc tác giả + đầu nội dung). */
-async function dungBai(page, id, khoa) {
+export async function dungBai(page, id, khoa) {
   for (let lan = 0; lan < 60; lan++) {
     const bai = page.locator(`[data-xk="${id}"]`);
     if ((await bai.count()) > 0) {

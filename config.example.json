@@ -7,17 +7,52 @@
   "gioHoatDong": { "batDau": "06:30", "ketThuc": "22:00" },
   "zalo": true,
   "headless": true,
+  "soGheNgoai": null,
+  "mcp": { "choPhepLamThat": false, "moiNgay": { "binhLuan": 5, "camXuc": 15, "ghe": 3 } },
   "trang": [
     {
       "ma": "fb-sooi",
       "ten": "Số Ơi",
+      "url": "https://www.facebook.com/<link-fanpage>",
       "bat": true,
       "gioiThieu": "Fanpage Số Ơi (sooi.digital): chia sẻ mẹo công nghệ, số hoá, AI dễ hiểu cho người kinh doanh nhỏ và người đi làm.",
       "giongVan": "Thân thiện, gần gũi, hơi dí dỏm, xưng 'Số Ơi' hoặc 'mình'. Không khoe dịch vụ, không chào hàng.",
       "chuDeUuTien": ["công nghệ", "AI", "kinh doanh nhỏ", "marketing", "đời sống văn phòng", "mẹo hay"],
-      "lich": ["08:40", "12:20", "20:10"],
-      "moiLuot": { "cuon": 10, "binhLuan": 3, "camXuc": 6 },
-      "moiNgay": { "binhLuan": 8, "camXuc": 20 }
+      "tranNgay": { "binhLuan": 15, "camXuc": 40, "ghe": 10 },
+      "khongGheLaiTrongNgay": 14,
+      "nguon": [
+        {
+          "id": "bang-tin", "loai": "bang-tin", "bat": true,
+          "lich": ["08:40", "12:20", "20:10"],
+          "moiLuot": { "cuon": 10, "binhLuan": 3, "camXuc": 6 },
+          "moiNgay": { "binhLuan": 8, "camXuc": 20 }
+        },
+        {
+          "id": "nhom-1420769799809927", "loai": "nhom", "bat": true,
+          "url": "https://www.facebook.com/groups/1420769799809927",
+          "ten": "",
+          "cheDo": "ca-hai",
+          "lich": ["10:15", "16:30"],
+          "sapXep": "moi",
+          "moiLuot": { "cuon": 8, "binhLuan": 2, "camXuc": 5, "ghe": 2 },
+          "moiNgay": { "binhLuan": 4, "camXuc": 10, "ghe": 4 },
+          "diemToiThieu": 6,
+          "diemBinhLuan": 8,
+          "chuDeUuTien": [],
+          "giongVan": "",
+          "tuNe": ["bán", "inbox", "ib"],
+          "baiToiDaNgay": 3,
+          "gheTuBai": { "soBai": 4, "nguoiMoiBai": 5 }
+        },
+        {
+          "id": "bai-minh", "loai": "bai-minh", "bat": true,
+          "lich": ["21:00"],
+          "soBai": 10,
+          "moiLuot": { "ghe": 4 },
+          "moiNgay": { "ghe": 8 },
+          "chiNguoiTrongNgay": 7
+        }
+      ]
     },
     {
       "ma": "fb-tap-hoa-nong-trang",
