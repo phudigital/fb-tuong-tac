@@ -62,11 +62,17 @@ export function chuanHoaNguoi(url) {
   return u.replace(/^https?:\/\/(m\.|web\.)?facebook\.com/, 'https://www.facebook.com');
 }
 
-/** Trang đã ghé người này trong soNgay ngày qua chưa (theo sổ của chính bộ máy). */
+/** Trang đã ghé (hoặc đã chủ ý bỏ qua) người này trong soNgay ngày qua chưa (theo sổ của chính bộ máy). */
 export function daGhe(trang, khoaNguoi, soNgay, dong = docSo(), now = new Date()) {
   const khoa = chuanHoaNguoi(khoaNguoi);
   const tu = now.getTime() - soNgay * 86400_000;
-  return dong.some((d) => d.trang === trang && d.loai === 'ghe' && d.khoa === khoa && new Date(d.ts).getTime() >= tu);
+  return dong.some(
+    (d) =>
+      d.trang === trang &&
+      (d.loai === 'ghe' || (d.loai === 'bo_qua' && d.laNguoi)) &&
+      d.khoa === khoa &&
+      new Date(d.ts).getTime() >= tu,
+  );
 }
 
 /** Vài câu bình luận gần đây của Trang — gửi cho AI để tránh lặp khuôn. */
