@@ -1,8 +1,9 @@
 # Xây Kênh Facebook (fb-tuong-tac)
 
-App macOS giúp Fanpage tương tác như người thật: lướt bảng tin của Trang → AI chấm bài nào đáng tương tác →
-thả cảm xúc (Thích / Yêu thích / Thương thương…) và bình luận **dưới tên Trang**, tự chạy theo lịch, trong giới hạn giờ
-và số lượng. Có cửa sổ quản lý (tổng quan, nhật ký trực tiếp, hoạt động, cấu hình) và tự cập nhật từ GitHub Releases.
+App macOS giúp Fanpage tương tác như người thật: lướt bảng tin của Trang, các **nhóm** Trang đã tham gia, và **ghé trang
+những người đã bình luận** bài của Trang → AI chấm bài nào đáng tương tác → thả cảm xúc (Thích / Yêu thích / Thương thương…)
+và bình luận **dưới tên Trang**, tự chạy theo lịch, trong giới hạn giờ và số lượng. Có **máy chủ MCP** để Claude, Codex,
+Antigravity… xem tình hình và thao tác thay bạn (mặc định chỉ chạy thử). Có cửa sổ quản lý (tổng quan, nhật ký trực tiếp, hoạt động, cấu hình) và tự cập nhật từ GitHub Releases.
 
 ![icon](macos/AppIcon.png)
 
@@ -33,6 +34,65 @@ App tự cài 2 dịch vụ nền (launchd): `vn.pdl.xay-kenh-facebook` chạy l
 Dữ liệu (cấu hình có khoá AI, hồ sơ đăng nhập Chrome, sổ ghi, nhật ký) nằm ở
 `~/Library/Application Support/Xay Kenh Facebook/` — cập nhật hay gỡ app đều không đụng tới.
 
+## Nguồn tương tác
+
+Mỗi Trang có danh sách **nguồn** (Cấu hình → Trang → Nguồn), mỗi nguồn có lịch, hạn mức mỗi lượt / mỗi ngày riêng:
+
+| Loại | Làm gì |
+|---|---|
+| `bang-tin` | Lướt bảng tin của Trang, thả cảm xúc + bình luận bài đáng tương tác (như bản 0.2). |
+| `nhom` | Vào một nhóm (Trang phải là thành viên). `cheDo`: `tuong-tac` (bình luận ngay trong nhóm), `ghe` (ghé trang những người bình luận trong nhóm), `ca-hai`. Chỉnh sâu: `sapXep`, `diemToiThieu`, `diemBinhLuan`, `chuDeUuTien`, `giongVan` riêng, `tuNe`, `baiToiDaNgay`, `gheTuBai`. |
+| `bai-minh` | Quét ~10 bài gần nhất của Trang, ghé trang người đã bình luận (thả cảm xúc + bình luận bài mới nhất của họ). |
+
+- **Ba tầng hạn mức:** mỗi lượt của nguồn → mỗi ngày của nguồn → **trần ngày của Trang** (`tranNgay`, tính chung mọi nguồn,
+  kể cả MCP).
+- **Không ghé lại** một người trong `khongGheLaiTrongNgay` ngày (mặc định 14); cùng một người ở hai bài / hai nguồn chỉ ghé một lần.
+- **Sổ ghé chung:** điền `soGheNgoai` (Cấu hình → Chung) là lệnh của một công cụ khác in ra những người nó đã ghé, để hai bên
+  không ghé trùng. Lệnh lỗi / treo thì lượt đó không ghé ai.
+- Trong nhóm, nếu ô bình luận không ghi "dưới tên <Trang>" (Trang chưa vào nhóm) → bỏ nguồn đó, nhật ký ghi
+  `TRANG_CHUA_VAO_NHOM`, không gõ chữ nào.
+- Cấu hình cũ (không có `nguon`) chạy y như 0.2.
+
+## MCP — cho Claude, Codex, Antigravity
+
+`src/mcp.mjs` là máy chủ MCP (stdio). Trong app: **Cấu hình → Chung → MCP** có nút chép sẵn lệnh / đoạn cấu hình đúng đường dẫn
+máy bạn. Viết tay thì như sau (thay `<node>` bằng đường dẫn Node 20+, `<app>` bằng `/Applications/Xây Kênh Facebook.app/Contents/Resources/engine` (hoặc `~/Applications/…`)):
+
+```bash
+# Claude Code
+claude mcp add xay-kenh-facebook -e XKFB_DATA="$HOME/Library/Application Support/Xay Kenh Facebook" -- <node> "<app>/src/mcp.mjs"
+```
+
+```json
+// Claude Desktop (claude_desktop_config.json) / Antigravity (mcp_config.json)
+{ "mcpServers": { "xay-kenh-facebook": {
+  "command": "<node>", "args": ["<app>/src/mcp.mjs"],
+  "env": { "XKFB_DATA": "/Users/<bạn>/Library/Application Support/Xay Kenh Facebook" } } } }
+```
+
+```toml
+# Codex (~/.codex/config.toml)
+[mcp_servers.xay-kenh-facebook]
+command = "<node>"
+args = ["<app>/src/mcp.mjs"]
+env = { XKFB_DATA = "/Users/<bạn>/Library/Application Support/Xay Kenh Facebook" }
+```
+
+Công cụ:
+
+| Công cụ | Việc |
+|---|---|
+| `trang_thai`, `nhat_ky`, `hoat_dong`, `cau_hinh`, `ket_qua_viec` | Chỉ đọc: tình trạng, hạn mức còn lại, nhật ký (lọc loại / Trang / chữ), sổ hoạt động, cấu hình (khoá AI bị che). |
+| `xem_trang_web` | Mở một trang / nhóm / bài Facebook bằng hồ sơ của Trang, trả bài đọc được + chữ trên trang (tuỳ chọn ảnh chụp). |
+| `chay_luot` | Chạy một lượt của một nguồn ở nền, trả `ma_viec` để hỏi `ket_qua_viec`. |
+| `tha_cam_xuc`, `binh_luan`, `ghe_nguoi` | Thao tác trên một bài / một người cụ thể. |
+| `tam_dung` | Tạm dừng một Trang (không rút ngắn tạm dừng đang có; chỉ gỡ được trong app). |
+
+**Rào an toàn của MCP:** mọi thao tác mặc định **chạy thử** (gõ thử rồi xoá, không đăng). Làm thật cần đủ: bật
+"Cho phép MCP làm thật" trong app **và** gửi `xac_nhan: true`, trong giờ hoạt động, Trang không tạm dừng, còn hạn mức MCP
+(`mcp.moiNgay`, mặc định 5 bình luận / 15 cảm xúc / 3 lần ghé mỗi Trang mỗi ngày) và còn trần ngày của Trang. Bình luận
+vẫn qua bộ lọc câu và kiểm "dưới tên Trang"; không thả / bình luận lại bài Trang đã làm. Nhật ký ghi `[mã][mcp]`.
+
 ## An toàn
 
 - Trước khi gõ, kiểm ô bình luận ghi đúng "… dưới tên <Tên Trang>"; sai danh tính → dừng Trang đó 12 giờ.
@@ -50,6 +110,8 @@ Tự động hoá tài khoản có thể trái điều khoản của Facebook. H
 npm install
 npm test
 XKFB_DATA=./data node src/chay-mot-luot.mjs --thu fb-sooi   # chạy thử: lướt + AI chấm, không đăng gì
+XKFB_DATA=./data node src/chay-mot-luot.mjs --thu --nguon bai-minh fb-sooi   # chạy thử một nguồn
+XKFB_DATA=./data npm run mcp   # máy chủ MCP (stdio)
 node src/dieu-khien.mjs trang-thai | tam-dung <ma> 24 | bo-tam-dung <ma> | bat <ma> | tat <ma> | thu-ai
 bash macos/dong-goi.sh        # đóng gói → dist/Xay-Kenh-Facebook-<phiên bản>.zip
 bash macos/cai-dat.sh         # đóng gói + cài vào ~/Applications (chờ lượt đang chạy xong)
@@ -58,8 +120,9 @@ bash macos/go-cai-dat.sh      # gỡ app + dịch vụ (dữ liệu giữ nguyê
 
 Không đặt `XKFB_DATA` thì dùng `./data` trong thư mục dự án.
 
-- `src/` — bộ máy Node (Playwright + Chrome hệ thống): `lich.mjs` (lịch), `chay-mot-luot.mjs`, `dang-nhap.mjs`,
-  `dieu-khien.mjs` (lệnh cho app), `lib/` (đọc bảng tin, AI chấm bài, sổ ghi, khoá chạy).
+- `src/` — bộ máy Node (Playwright + Chrome hệ thống): `lich.mjs` (lịch), `chay-mot-luot.mjs` (`--nguon <id>`),
+  `dang-nhap.mjs`, `dieu-khien.mjs` (lệnh cho app), `mcp.mjs` (máy chủ MCP), `nguon/` (bảng tin, nhóm, bài của Trang),
+  `lib/` (đọc bảng tin, AI chấm bài, ghé người, sổ ghi + hạn mức, phiên Chrome, khoá chạy).
 - `macos/` — app SwiftUI/AppKit: `main.swift` (thanh menu), `CuaSo.swift` (cửa sổ), `CauHinh.swift`, `Kho.swift`,
   `CapNhat.swift` (cập nhật từ GitHub), `MoiTruong.swift` (tìm Node, launchd), `cong-cu/ve-icon.swift` (vẽ icon).
 

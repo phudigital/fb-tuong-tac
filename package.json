@@ -1,6 +1,6 @@
 {
   "name": "xay-kenh-facebook",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Tương tác Facebook dưới tên Fanpage: lướt bảng tin, AI chấm bài, tự thả cảm xúc + bình luận theo lịch (tương tự xbot Mode D).",
   "type": "module",
   "private": true,
