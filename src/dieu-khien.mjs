@@ -6,20 +6,12 @@
 //   node src/dieu-khien.mjs thu-ai                gọi thử AI bằng khoá trong cấu hình
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA, docCauHinh, layTrang, phutVN, doiPhut, ngayVN } from './lib/chung.mjs';
+import { DATA, docCauHinh, layTrang, phutVN, doiPhut, ngayVN, ghiCauHinh } from './lib/chung.mjs';
 import { docSo, demHomNay, dangTamDung, tamDung, boTamDung } from './lib/so-ghi.mjs';
 import { dangChay } from './lib/khoa-chay.mjs';
 import { goiAI } from './lib/cham-bai.mjs';
 
 const [lenh, ma, thamSo] = process.argv.slice(2);
-
-function ghiCauHinh(sua) {
-  const p = path.join(DATA, 'config.json');
-  const cfg = JSON.parse(fs.readFileSync(p, 'utf-8'));
-  sua(cfg);
-  fs.writeFileSync(p + '.tmp', JSON.stringify(cfg, null, 2) + '\n', { mode: 0o600 });
-  fs.renameSync(p + '.tmp', p);
-}
 
 function mocKeTiep(lich, bay = phutVN()) {
   const ds = (lich || []).map((m) => [m, doiPhut(m)]).sort((a, b) => a[1] - b[1]);

@@ -3,20 +3,26 @@
 
 const CAM_XUC = ['Thích', 'Yêu thích', 'Thương thương'];
 
-export function taoPrompt(trang, bai, ganDay = []) {
+export function taoPrompt(trang, bai, ganDay = [], ngCanh = null) {
   const ds = bai.map((b) => ({
     id: b.id,
     tac_gia: b.tacGia,
-    loai_tac_gia: b.laNhom ? 'bài trong nhóm' : 'trang / cá nhân',
+    loai_tac_gia: ngCanh ? 'thành viên nhóm' : b.laNhom ? 'bài trong nhóm' : 'trang / cá nhân',
     noi_dung: (b.noiDung || '').slice(0, 700),
     co_anh_video: b.coMedia,
     so_cam_xuc: b.soCamXuc,
     so_binh_luan: b.soBinhLuan,
   }));
-  return `Bạn đang quản lý Fanpage "${trang.ten}" trên Facebook và lướt bảng tin của Trang để tìm bài đáng tương tác.
+  const giong = ngCanh?.giongVan || trang.giongVan || 'tự nhiên, thân thiện';
+  const chuDe = ngCanh?.chuDe?.length ? ngCanh.chuDe : trang.chuDeUuTien || [];
+  const noi = ngCanh
+    ? `và đang lướt nhóm "${ngCanh.tenNhom || 'một nhóm Trang đã tham gia'}" (Trang là thành viên, bình luận dưới tên Trang) để tìm bài đáng tương tác.
+Trong nhóm, cư xử như một thành viên tử tế: không quảng bá Trang, hợp với không khí của nhóm.`
+    : 'và lướt bảng tin của Trang để tìm bài đáng tương tác.';
+  return `Bạn đang quản lý Fanpage "${trang.ten}" trên Facebook ${noi}
 Giới thiệu Trang: ${trang.gioiThieu || '(không có)'}
-Giọng văn của Trang: ${trang.giongVan || 'tự nhiên, thân thiện'}
-Chủ đề Trang quan tâm: ${(trang.chuDeUuTien || []).join(', ') || '(không giới hạn)'}
+Giọng văn: ${giong}
+Chủ đề quan tâm: ${chuDe.join(', ') || '(không giới hạn)'}
 
 MỤC TIÊU: không chạy theo số lượt. Tìm bài có thể mở ra cuộc trò chuyện thật, để tác giả nhớ tới Trang và ghé lại.
 
@@ -110,9 +116,9 @@ export function chuanHoa(ketQua, bai) {
     });
 }
 
-export async function chamBai(ai, trang, bai, ganDay = []) {
+export async function chamBai(ai, trang, bai, ganDay = [], ngCanh = null) {
   if (!bai.length) return [];
-  const txt = await goiAI(ai, taoPrompt(trang, bai, ganDay));
+  const txt = await goiAI(ai, taoPrompt(trang, bai, ganDay, ngCanh));
   return chuanHoa(bocJSON(txt), bai);
 }
 

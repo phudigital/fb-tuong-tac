@@ -18,6 +18,15 @@ export function docCauHinh() {
   return JSON.parse(fs.readFileSync(p, 'utf-8'));
 }
 
+/** Sửa config.json an toàn (ghi tệp tạm rồi đổi tên, quyền 600). */
+export function ghiCauHinh(sua) {
+  const p = path.join(DATA, 'config.json');
+  const cfg = JSON.parse(fs.readFileSync(p, 'utf-8'));
+  sua(cfg);
+  fs.writeFileSync(p + '.tmp', JSON.stringify(cfg, null, 2) + '\n', { mode: 0o600 });
+  fs.renameSync(p + '.tmp', p);
+}
+
 export function layTrang(cfg, ma) {
   const t = cfg.trang.find((x) => x.ma === ma);
   if (!t) throw new Error(`Không có Trang "${ma}" trong data/config.json (có: ${cfg.trang.map((x) => x.ma).join(', ')})`);

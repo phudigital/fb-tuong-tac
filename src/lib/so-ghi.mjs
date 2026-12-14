@@ -57,6 +57,8 @@ export function chuanHoaNguoi(url) {
   if (!u) return '';
   const m = u.match(/profile\.php\?id=(\d+)/);
   if (m) return 'https://www.facebook.com/profile.php?id=' + m[1];
+  const g = u.match(/\/groups\/[^/]+\/user\/(\d+)/); // người trong nhóm → trang cá nhân
+  if (g) return 'https://www.facebook.com/profile.php?id=' + g[1];
   if (u.startsWith('/')) u = 'https://www.facebook.com' + u;
   u = u.replace(/[?#].*$/, '').replace(/\/+$/, '');
   return u.replace(/^https?:\/\/(m\.|web\.)?facebook\.com/, 'https://www.facebook.com');

@@ -37,9 +37,9 @@ test('tuoiTuNhan: năm / không hiểu → null hoặc lớn', () => {
 });
 
 test('tachNhanBinhLuan: nhãn bình luận cấp 1 (giao diện 12/2026) → tên + giờ; phản hồi / ô soạn → null', () => {
-  assert.deepEqual(tachNhanBinhLuan('Bình luận dưới tên Lê Hằng vào 15 giờ trước'), { ten: 'Lê Hằng', nhanGio: '15 giờ' });
-  assert.deepEqual(tachNhanBinhLuan('Bình luận dưới tên Góc nhỏ an nhiên vào 2 ngày trước'), { ten: 'Góc nhỏ an nhiên', nhanGio: '2 ngày' });
-  assert.deepEqual(tachNhanBinhLuan('Bình luận của Ngoc Giau 9 giờ trước'), { ten: 'Ngoc Giau', nhanGio: '9 giờ' });
+  assert.deepEqual(tachNhanBinhLuan('Bình luận dưới tên Trần Văn Tèo vào 15 giờ trước'), { ten: 'Trần Văn Tèo', nhanGio: '15 giờ' });
+  assert.deepEqual(tachNhanBinhLuan('Bình luận dưới tên Góc nhỏ bình yên vào 2 ngày trước'), { ten: 'Góc nhỏ bình yên', nhanGio: '2 ngày' });
+  assert.deepEqual(tachNhanBinhLuan('Bình luận của Ba Phải 9 giờ trước'), { ten: 'Ba Phải', nhanGio: '9 giờ' });
   assert.equal(tachNhanBinhLuan('Bình luận dưới tên Miền Tây Mình Thương'), null);
   assert.equal(tachNhanBinhLuan('Phản hồi dưới tên Lan vào 3 giờ trước'), null);
   assert.equal(tachNhanBinhLuan('Xóa, ẩn hoặc báo cáo bình luận này'), null);

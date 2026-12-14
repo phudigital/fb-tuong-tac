@@ -188,3 +188,11 @@ test('daGhe: trong số ngày, đúng Trang, theo khoá chuẩn hoá', () => {
   assert.equal(daGhe('fb-a', 'https://www.facebook.com/lan.anh', 14, so, NOW), false);
   assert.equal(daGhe('fb-b', 'https://www.facebook.com/bin.hung', 14, so, NOW), false);
 });
+
+test('chuanHoaNguoi: link người trong nhóm /groups/<nhóm>/user/<id>/ → profile.php?id=<id>', () => {
+  assert.equal(
+    chuanHoaNguoi('https://www.facebook.com/groups/1420769799809927/user/10000000000001/?__cft__[0]=AZj'),
+    'https://www.facebook.com/profile.php?id=10000000000001',
+  );
+  assert.equal(chuanHoaNguoi('/groups/abc.def/user/10000000000002'), 'https://www.facebook.com/profile.php?id=10000000000002');
+});

@@ -3,6 +3,19 @@
 // page.evaluate chỉ dùng để ĐỌC và gắn mã data-xk cho bài.
 import { cuonChuot, diChuotToi, goChu, kiemBiChan } from './trinh-duyet.mjs';
 import { ngu, ngauNhien, nguNgauNhien } from './chung.mjs';
+import { tuoiTuNhan } from './binh-luan.mjs';
+
+/** Nhãn thời gian trên link bài ("3 ngày", "12 tháng 12 lúc 08:00") → số ngày tuổi, không hiểu → null. */
+export const tuoiBaiTuNhan = (nhan, now = new Date()) => tuoiTuNhan(nhan, now);
+
+/** Trong các nhãn ứng viên (nhãn ẩn của link giờ, chữ trên link bài), lấy nhãn đầu tiên hiểu được. */
+export function chonNhanGio(ungVien, now = new Date()) {
+  for (const t of ungVien || []) {
+    const tuoi = tuoiBaiTuNhan(t, now);
+    if (tuoi != null) return { nhanGio: t, tuoiNgay: tuoi };
+  }
+  return { nhanGio: '', tuoiNgay: null };
+}
 
 /** Chạy trong trình duyệt: tìm các bài trên bảng tin, gắn data-xk, trả thông tin bài.
  *  Giao diện 12/2026: mỗi bài nằm trong div[data-virtualized]; nút có data-ad-rendering-role
@@ -52,9 +65,14 @@ function docBaiTrongTrang() {
       const moTa = el.querySelector('[data-ad-rendering-role="description"]')?.innerText || '';
       noiDung = [tieuDe, moTa].filter(Boolean).join(' — ');
     }
-    const link = [...el.querySelectorAll('a[href]')]
-      .map((a) => a.href)
-      .find((h) => /\/posts\/|\/permalink|story_fbid=|\/videos\/|\/reel\/|fbid=|\/share\/p\//.test(h));
+    const reLink = /\/posts\/|\/permalink|story_fbid=|\/videos\/|\/reel\/|fbid=|\/share\/p\//;
+    const aBai = [...el.querySelectorAll('a[href]')].filter((a) => reLink.test(a.href) && !/comment_id=/.test(a.href));
+    const link = aBai[0]?.href;
+    // Giờ đăng: giao diện 12/2026 để trong nhãn ẩn của link (aria-labelledby → "11 phút, 11 phút trước …").
+    const ungVienGio = [
+      ...[...el.querySelectorAll('a[aria-labelledby]')].map((a) => (document.getElementById(a.getAttribute('aria-labelledby'))?.innerText || '').split(/[,\n]/)[0].trim()),
+      ...aBai.map((a) => (a.innerText || '').trim()).filter((t) => t && t.length < 40),
+    ].filter(Boolean);
     const tongCX = [...el.querySelectorAll('[aria-label]')]
       .map((x) => x.getAttribute('aria-label').match(/^(Thích|Yêu thích|Thương thương|Haha|Wow|Buồn|Phẫn nộ): ([\d.,]+)/))
       .filter(Boolean)
@@ -73,6 +91,7 @@ function docBaiTrongTrang() {
       daThaCamXuc: !!nhanThich && !/^Bày tỏ cảm xúc Thích về bài viết/.test(nhanThich),
       nhanThich,
       soCamXuc: tongCX || null,
+      ungVienGio,
       soBinhLuan: soTu((nhanBL.match(/, ([\d.,]+\s*\S*) bình luận$/) || [])[1]) ?? 0,
     });
   }
@@ -85,9 +104,12 @@ export function khoaBai(b) {
   return `${b.tacGia}|${(b.noiDung || '').replace(/\s+/g, ' ').slice(0, 120)}`;
 }
 
+/** url = null: đọc ngay trang đang mở (không tải lại). Mỗi bài có thêm tuoiNgay (null nếu không đọc được giờ). */
 export async function luotBangTin(page, { cuon = 10, url = 'https://www.facebook.com/' } = {}) {
-  await page.goto(url, { waitUntil: 'domcontentloaded' });
-  await nguNgauNhien(3000, 6000);
+  if (url) {
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    await nguNgauNhien(3000, 6000);
+  }
   const chan = await kiemBiChan(page);
   if (chan) throw new Error(`BI_CHAN ${chan}`);
   const theoId = new Map();
@@ -96,7 +118,8 @@ export async function luotBangTin(page, { cuon = 10, url = 'https://www.facebook
     await nguNgauNhien(1200, 3500); // dừng đọc
     for (const b of await page.evaluate(docBaiTrongTrang)) theoId.set(b.id, { ...b, thuTu: theoId.get(b.id)?.thuTu ?? theoId.size });
   }
-  return [...theoId.values()];
+  const now = new Date();
+  return [...theoId.values()].map(({ ungVienGio, ...b }) => ({ ...b, ...chonNhanGio(ungVienGio, now) }));
 }
 
 /** Lọc bài có thể đưa cho AI chấm. */
@@ -203,6 +226,28 @@ async function timOSoan(page, bai) {
     }
   }
   return null;
+}
+
+/** Mở ô bình luận của bài để đọc nhãn "Bình luận dưới tên …", rồi đóng (Escape). Không gõ chữ nào.
+ *  Trả '' nếu bài không có nút Bình luận hoặc không mở được ô soạn. */
+export async function docNhanOSoan(page, id, { khoa } = {}) {
+  const bai = await dungBai(page, id, khoa);
+  if (!bai) return '';
+  const nutBL = bai.locator('[role="button"][aria-label^="Bình luận về bài viết"], [data-ad-rendering-role="comment_button"]').first();
+  if ((await nutBL.count()) === 0) return '';
+  const hopThoaiTruoc = await page.locator('[role="dialog"]').count();
+  await diChuotToi(page, nutBL);
+  await nguNgauNhien(500, 1200);
+  await nutBL.click();
+  await nguNgauNhien(2000, 3500);
+  const s = await timOSoan(page, bai);
+  await page.keyboard.press('Escape');
+  await ngu(ngauNhien(800, 1500));
+  if ((await page.locator('[role="dialog"]').count()) > hopThoaiTruoc) {
+    await page.keyboard.press('Escape');
+    await ngu(ngauNhien(600, 1200));
+  }
+  return s?.nhan || '';
 }
 
 /** Bình luận dưới tên Trang. Kiểm đúng danh nghĩa Trang trước khi gõ, kiểm chữ trước khi Enter. */

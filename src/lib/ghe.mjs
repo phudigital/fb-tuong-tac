@@ -10,7 +10,8 @@ import { kiemNgoai, ghiNgoai, ghiBuNgoai } from './so-ghe-ngoai.mjs';
 
 const TUOI_BAI_TOI_DA = 30; // ngày
 
-const coTuNe = (chu, tuNe) => {
+/** Chữ có chứa một từ né (so nguyên từ, không phân biệt hoa thường) không. */
+export const coTuNe = (chu, tuNe = []) => {
   const s = String(chu || '').toLowerCase();
   return tuNe.some((t) => {
     const w = String(t || '').trim().toLowerCase();
