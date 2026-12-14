@@ -99,3 +99,92 @@ test('kiemTrang: id sai dạng và loại lạ là lỗi', () => {
   assert.ok(r.loi.some((l) => /id/.test(l)), r.loi.join('|'));
   assert.ok(r.loi.some((l) => /loại/.test(l)), r.loi.join('|'));
 });
+
+// ---- Task 2: sổ ghi theo nguồn, đã ghé, hạn mức ba tầng ----
+import { demHomNay, nguonCua, chuanHoaNguoi, daGhe } from '../src/lib/so-ghi.mjs';
+import { hanMuc } from '../src/lib/nguon.mjs';
+
+const NOW = new Date('2026-12-15T05:00:00Z'); // 12:00 giờ VN
+const luc = (gioTruoc = 1) => new Date(NOW.getTime() - gioTruoc * 3600_000).toISOString();
+const dong = (n, muc) => Array.from({ length: n }, () => ({ ts: luc(), trang: 'fb-a', ...muc }));
+
+test('nguonCua: dòng cũ không có nguon là bang-tin', () => {
+  assert.equal(nguonCua({ loai: 'binh_luan' }), 'bang-tin');
+  assert.equal(nguonCua({ loai: 'binh_luan', nguon: 'nhom-1' }), 'nhom-1');
+});
+
+test('demHomNay: lọc theo nguồn, có thể bỏ dòng ghé', () => {
+  const so = [
+    ...dong(2, { loai: 'binh_luan' }),
+    ...dong(3, { loai: 'binh_luan', nguon: 'nhom-1' }),
+    ...dong(1, { loai: 'binh_luan', nguon: 'nhom-1', ghe: true }),
+  ];
+  assert.equal(demHomNay('fb-a', 'binh_luan', so, NOW), 6);
+  assert.equal(demHomNay('fb-a', 'binh_luan', so, NOW, { nguon: 'bang-tin' }), 2);
+  assert.equal(demHomNay('fb-a', 'binh_luan', so, NOW, { nguon: 'nhom-1' }), 4);
+  assert.equal(demHomNay('fb-a', 'binh_luan', so, NOW, { nguon: 'nhom-1', tinhGhe: false }), 3);
+});
+
+const trangNhom = {
+  ma: 'fb-a',
+  nguon: [
+    { id: 'bang-tin', loai: 'bang-tin', moiLuot: { cuon: 10, binhLuan: 20, camXuc: 6 }, moiNgay: { binhLuan: 20, camXuc: 20 } },
+    { id: 'nhom-1', loai: 'nhom', url: 'https://www.facebook.com/groups/1', moiLuot: { binhLuan: 5, camXuc: 5, ghe: 2 }, moiNgay: { binhLuan: 4, camXuc: 10, ghe: 4 } },
+    { id: 'bai-minh', loai: 'bai-minh' },
+  ],
+};
+
+test('hanMuc: hạn ngày của nguồn trừ phần đã làm ở nguồn đó', () => {
+  const so = dong(3, { loai: 'binh_luan', nguon: 'nhom-1' });
+  const h = hanMuc(trangNhom, layNguon(trangNhom, 'nhom-1'), so, NOW);
+  assert.equal(h.binhLuan, 1);
+  assert.equal(h.camXuc, 5);
+  assert.equal(h.ghe, 2);
+});
+
+test('hanMuc: trần Trang chặn khi tổng mọi nguồn đã đủ', () => {
+  const so = [...dong(3, { loai: 'binh_luan', nguon: 'nhom-1' }), ...dong(12, { loai: 'binh_luan' })];
+  assert.equal(hanMuc(trangNhom, layNguon(trangNhom, 'nhom-1'), so, NOW).binhLuan, 0);
+  assert.equal(hanMuc(trangNhom, layNguon(trangNhom, 'bang-tin'), so, NOW).binhLuan, 0);
+});
+
+test('hanMuc: bình luận khi ghé không trừ hạn nguồn nhưng trừ trần Trang', () => {
+  const so = dong(3, { loai: 'binh_luan', nguon: 'nhom-1', ghe: true });
+  const h = hanMuc(trangNhom, layNguon(trangNhom, 'nhom-1'), so, NOW);
+  assert.equal(h.binhLuan, 4);
+  assert.equal(h.tran.binhLuan, 12);
+});
+
+test('hanMuc: nguồn không có trường thì chỉ áp trần Trang; ghé đếm theo nguồn', () => {
+  const so = [...dong(2, { loai: 'ghe', nguon: 'bai-minh' }), ...dong(5, { loai: 'binh_luan' })];
+  const h = hanMuc(trangNhom, layNguon(trangNhom, 'bai-minh'), so, NOW);
+  assert.equal(h.ghe, 4); // min(moiLuot 4, 8-2, 10-2)
+  assert.equal(h.binhLuan, 10); // chỉ trần: 15-5
+  assert.equal(h.tran.ghe, 8);
+});
+
+test('hanMuc: dòng hôm qua không tính', () => {
+  const so = [{ ts: new Date(NOW.getTime() - 30 * 3600_000).toISOString(), trang: 'fb-a', loai: 'binh_luan', nguon: 'nhom-1' }];
+  assert.equal(hanMuc(trangNhom, layNguon(trangNhom, 'nhom-1'), so, NOW).binhLuan, 4);
+});
+
+test('chuanHoaNguoi: cùng khoá với cách script ngoài chuẩn hoá', () => {
+  assert.equal(chuanHoaNguoi('https://m.facebook.com/profile.php?id=100012345&__cft__=x'), 'https://www.facebook.com/profile.php?id=100012345');
+  assert.equal(chuanHoaNguoi('https://facebook.com/bin.hung.946179/?ref=a'), 'https://www.facebook.com/bin.hung.946179');
+  assert.equal(chuanHoaNguoi('https://web.facebook.com/bin.hung.946179#x'), 'https://www.facebook.com/bin.hung.946179');
+  assert.equal(chuanHoaNguoi('https://www.facebook.com/bin.hung.946179/'), 'https://www.facebook.com/bin.hung.946179');
+  assert.equal(chuanHoaNguoi('/bin.hung.946179?comment_id=1'), 'https://www.facebook.com/bin.hung.946179');
+  assert.equal(chuanHoaNguoi(''), '');
+});
+
+test('daGhe: trong số ngày, đúng Trang, theo khoá chuẩn hoá', () => {
+  const ngayTruoc = (n) => new Date(NOW.getTime() - n * 86400_000).toISOString();
+  const so = [
+    { ts: ngayTruoc(13), trang: 'fb-a', loai: 'ghe', khoa: 'https://www.facebook.com/bin.hung' },
+    { ts: ngayTruoc(20), trang: 'fb-a', loai: 'ghe', khoa: 'https://www.facebook.com/lan.anh' },
+  ];
+  assert.equal(daGhe('fb-a', 'https://m.facebook.com/bin.hung/?x=1', 14, so, NOW), true);
+  assert.equal(daGhe('fb-a', 'https://www.facebook.com/bin.hung', 12, so, NOW), false);
+  assert.equal(daGhe('fb-a', 'https://www.facebook.com/lan.anh', 14, so, NOW), false);
+  assert.equal(daGhe('fb-b', 'https://www.facebook.com/bin.hung', 14, so, NOW), false);
+});

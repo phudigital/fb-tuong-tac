@@ -23,7 +23,7 @@ export function docSo(file = SO) {
     .filter(Boolean);
 }
 
-/** loai: cam_xuc | binh_luan | bo_qua | loi */
+/** loai: cam_xuc | binh_luan | ghe | bo_qua | loi; nguon: id nguồn (thiếu = bang-tin), ghe:true khi làm lúc ghé người */
 export function ghiSo(muc, file = SO) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.appendFileSync(file, JSON.stringify({ ts: new Date().toISOString(), ...muc }) + '\n');
@@ -33,9 +33,40 @@ export function daXuLy(trang, khoaBai, dong = docSo()) {
   return dong.some((d) => d.trang === trang && d.khoa === khoaBai && d.loai !== 'loi');
 }
 
-export function demHomNay(trang, loai, dong = docSo(), now = new Date()) {
+/** Nguồn của một dòng sổ: dòng cũ (trước 0.3.0) không có trường nguon là của bảng tin. */
+export function nguonCua(d) {
+  return d?.nguon ?? 'bang-tin';
+}
+
+/** Đếm hành động hôm nay (giờ VN). nguon: chỉ đếm nguồn đó; tinhGhe:false bỏ các dòng làm khi ghé người. */
+export function demHomNay(trang, loai, dong = docSo(), now = new Date(), { nguon, tinhGhe = true } = {}) {
   const hom = ngayVN(now);
-  return dong.filter((d) => d.trang === trang && d.loai === loai && ngayVN(new Date(d.ts)) === hom).length;
+  return dong.filter(
+    (d) =>
+      d.trang === trang &&
+      d.loai === loai &&
+      (nguon === undefined || nguonCua(d) === nguon) &&
+      (tinhGhe || !d.ghe) &&
+      ngayVN(new Date(d.ts)) === hom,
+  ).length;
+}
+
+/** Chuẩn hoá link trang cá nhân — giống norm_profile của script sổ ghé ngoài, để hai bên cùng một khoá. */
+export function chuanHoaNguoi(url) {
+  let u = String(url || '').trim();
+  if (!u) return '';
+  const m = u.match(/profile\.php\?id=(\d+)/);
+  if (m) return 'https://www.facebook.com/profile.php?id=' + m[1];
+  if (u.startsWith('/')) u = 'https://www.facebook.com' + u;
+  u = u.replace(/[?#].*$/, '').replace(/\/+$/, '');
+  return u.replace(/^https?:\/\/(m\.|web\.)?facebook\.com/, 'https://www.facebook.com');
+}
+
+/** Trang đã ghé người này trong soNgay ngày qua chưa (theo sổ của chính bộ máy). */
+export function daGhe(trang, khoaNguoi, soNgay, dong = docSo(), now = new Date()) {
+  const khoa = chuanHoaNguoi(khoaNguoi);
+  const tu = now.getTime() - soNgay * 86400_000;
+  return dong.some((d) => d.trang === trang && d.loai === 'ghe' && d.khoa === khoa && new Date(d.ts).getTime() >= tu);
 }
 
 /** Vài câu bình luận gần đây của Trang — gửi cho AI để tránh lặp khuôn. */

@@ -1,5 +1,6 @@
 // Nguồn tương tác của một Trang: bảng tin, nhóm, người bình luận bài của Trang.
 // Đọc cấu hình, điền mặc định an toàn, kiểm hợp lệ, tính hạn mức ba tầng.
+import { docSo, demHomNay } from './so-ghi.mjs';
 
 export const LOAI_NGUON = ['bang-tin', 'nhom', 'bai-minh'];
 export const CHE_DO_NHOM = ['tuong-tac', 'ghe', 'ca-hai'];
@@ -101,4 +102,29 @@ export function kiemTrang(trang) {
   if (tongBL > tran.binhLuan) canhBao.push(`Tổng bình luận/ngày của các nguồn (${tongBL}) lớn hơn trần của Trang (${tran.binhLuan}); trần sẽ chặn trước.`);
   if (tran.binhLuan > 20) canhBao.push(`Trần ${tran.binhLuan} bình luận/ngày khá cao; nên giữ ≤ 20 để Trang an toàn.`);
   return { loi, canhBao };
+}
+
+const LOAI_SO = { camXuc: 'cam_xuc', binhLuan: 'binh_luan', ghe: 'ghe' };
+
+/**
+ * Hạn mức còn lại cho một lượt của nguồn = min(moiLuot, moiNgay − đã làm hôm nay ở nguồn, tranNgay − đã làm hôm nay ở mọi nguồn).
+ * Cảm xúc / bình luận làm khi ghé người (ghe:true) không trừ hạn của nguồn nhưng trừ trần Trang.
+ * Trường không có ở nguồn → chỉ áp trần. Kèm `tran`: phần trần Trang còn lại (dùng khi ghé người).
+ */
+export function hanMuc(trang, nguon, dong = docSo(), now = new Date()) {
+  const tran = tranNgay(trang);
+  const ra = { tran: {} };
+  for (const [k, loai] of Object.entries(LOAI_SO)) {
+    const conTran = Math.max(0, tran[k] - demHomNay(trang.ma, loai, dong, now));
+    ra.tran[k] = conTran;
+    const gioiHan = [conTran];
+    const luot = nguon?.moiLuot?.[k];
+    const ngay = nguon?.moiNgay?.[k];
+    if (Number.isFinite(luot)) gioiHan.push(luot);
+    if (Number.isFinite(ngay)) {
+      gioiHan.push(ngay - demHomNay(trang.ma, loai, dong, now, { nguon: nguon.id, tinhGhe: k === 'ghe' }));
+    }
+    ra[k] = Math.max(0, Math.min(...gioiHan));
+  }
+  return ra;
 }
