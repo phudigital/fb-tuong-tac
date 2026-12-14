@@ -20,19 +20,38 @@ struct TrangTT: Codable, Hashable, Identifiable {
     let coHoSo: Bool
     let ganNhat: GanNhat?
     let binhLuanGanDay: [BinhLuanGan]
+    let tranNgay: [String: [Int]]?    // {binhLuan:[đã, trần], camXuc:[…], ghe:[…]}
+    let nguon: [NguonTT]?
     var id: String { ma }
+    func tran(_ k: String) -> (Int, Int)? {
+        guard let v = tranNgay?[k], v.count == 2 else { return nil }
+        return (v[0], v[1])
+    }
+}
+struct NguonTT: Codable, Hashable, Identifiable {
+    let id: String, loai: String, ten: String, bat: Bool
+    let cheDo: String?
+    let lich: [String]
+    let keTiep: String?
+    let homNay: [String: Int]
+    let toiDa: [String: Int]
+    let canhBao: String?
+    var bieuTuong: String { loai == "bang-tin" ? "newspaper" : loai == "bai-minh" ? "bubble.left.and.bubble.right" : "person.3" }
+    var tenNgan: String { loai == "bang-tin" ? "Bảng tin" : loai == "bai-minh" ? "Người bình luận bài của Trang" : ten }
 }
 struct TrangThai: Codable { let gioHoatDong: String; let trang: [TrangTT] }
 
 // MARK: - Nhật ký (chay.log)
 
 enum LoaiDong: String, CaseIterable, Identifiable {
-    case tatCa = "Tất cả", binhLuan = "Bình luận", camXuc = "Cảm xúc", loi = "Lỗi", thu = "Chạy thử", heThong = "Hệ thống", khac = "Khác"
+    case tatCa = "Tất cả", binhLuan = "Bình luận", camXuc = "Cảm xúc", ghe = "Ghé", loi = "Lỗi", thu = "Chạy thử", mcp = "MCP", heThong = "Hệ thống", khac = "Khác"
     var id: String { rawValue }
     var bieuTuong: String {
         switch self {
         case .binhLuan: return "text.bubble.fill"
         case .camXuc: return "hand.thumbsup.fill"
+        case .ghe: return "figure.walk"
+        case .mcp: return "cpu"
         case .loi: return "exclamationmark.triangle.fill"
         case .thu: return "flask.fill"
         case .heThong: return "gearshape.fill"
@@ -43,6 +62,8 @@ enum LoaiDong: String, CaseIterable, Identifiable {
         switch self {
         case .binhLuan: return .blue
         case .camXuc: return .pink
+        case .ghe: return .green
+        case .mcp: return .indigo
         case .loi: return .red
         case .thu: return .purple
         case .heThong: return .gray
@@ -55,22 +76,26 @@ struct DongNhatKy: Identifiable, Hashable {
     let id: Int
     let luc: Date?
     let ma: String?      // mã Trang, nil nếu dòng hệ thống
+    let nguon: String?   // id nguồn ("mcp→nhom-…" khi MCP chạy một nguồn)
     let thu: Bool
     let noiDung: String
     let loai: LoaiDong
 }
 
 let CAM_XUC_RE = try! NSRegularExpression(pattern: "^(Thích|Yêu thích|Thương thương|Haha|Wow|Buồn|Phẫn nộ) — ")
-let DONG_RE = try! NSRegularExpression(pattern: "^\\[([^\\]]+)\\] (?:\\[([^\\]]+)\\])?(\\[thử\\])? ?(.*)$")
+// [lúc] [mã Trang][nguồn][thử] nội dung — nguồn và [thử] có thể vắng.
+let DONG_RE = try! NSRegularExpression(pattern: "^\\[([^\\]]+)\\] (?:\\[([^\\]]+)\\])?(?:\\[(?!thử\\])([^\\]]+)\\])?(\\[thử\\])? ?(.*)$")
 
-func phanLoai(_ ma: String?, _ thu: Bool, _ s: String) -> LoaiDong {
+func phanLoai(_ ma: String?, _ thu: Bool, _ s: String, nguon: String? = nil) -> LoaiDong {
     let r = NSRange(s.startIndex..., in: s)
-    if s.contains("lỗi") || s.contains("hỏng") || s.contains("BI_CHAN") || s.contains("SAI_DANH_TINH") {
+    if s.contains("lỗi") || s.contains("hỏng") || s.contains("BI_CHAN") || s.contains("SAI_DANH_TINH") || s.contains("TRANG_CHUA_VAO_NHOM") {
         if !s.contains(", 0 lỗi") || s.contains("lượt hỏng") { return .loi }
     }
+    if nguon?.hasPrefix("mcp") == true { return .mcp }
     if thu { return .thu }
     if ma == "lich" || ma == nil { return .heThong }
     if s.hasPrefix("bình luận ") { return .binhLuan }
+    if s.hasPrefix("ghé ") { return .ghe }
     if CAM_XUC_RE.firstMatch(in: s, range: r) != nil { return .camXuc }
     return .khac
 }
@@ -78,16 +103,17 @@ func phanLoai(_ ma: String?, _ thu: Bool, _ s: String) -> LoaiDong {
 func docDongNhatKy(_ dong: String, id: Int) -> DongNhatKy {
     let r = NSRange(dong.startIndex..., in: dong)
     guard let m = DONG_RE.firstMatch(in: dong, range: r) else {
-        return DongNhatKy(id: id, luc: nil, ma: nil, thu: false, noiDung: dong, loai: .khac)
+        return DongNhatKy(id: id, luc: nil, ma: nil, nguon: nil, thu: false, noiDung: dong, loai: .khac)
     }
     func nhom(_ i: Int) -> String? {
         guard let rr = Range(m.range(at: i), in: dong) else { return nil }
         return String(dong[rr])
     }
     let ma = nhom(2)
-    let thu = nhom(3) != nil
-    let nd = nhom(4) ?? ""
-    return DongNhatKy(id: id, luc: docNgay(nhom(1)), ma: ma, thu: thu, noiDung: nd, loai: phanLoai(ma, thu, nd))
+    let nguon = nhom(3)
+    let thu = nhom(4) != nil
+    let nd = nhom(5) ?? ""
+    return DongNhatKy(id: id, luc: docNgay(nhom(1)), ma: ma, nguon: nguon, thu: thu, noiDung: nd, loai: phanLoai(ma, thu, nd, nguon: nguon))
 }
 
 // MARK: - Sổ ghi (so-ghi.jsonl)
@@ -95,6 +121,8 @@ func docDongNhatKy(_ dong: String, id: Int) -> DongNhatKy {
 struct HanhDong: Codable, Identifiable, Hashable {
     let ts: String
     let trang: String
+    let nguon: String?
+    let ghe: Bool?
     let loai: String
     let khoa: String?
     let tacGia: String?
@@ -109,6 +137,7 @@ struct HanhDong: Codable, Identifiable, Hashable {
         switch loai {
         case "cam_xuc": return "Cảm xúc"
         case "binh_luan": return "Bình luận"
+        case "ghe": return "Ghé"
         case "bo_qua": return "Bỏ qua"
         case "loi": return "Lỗi"
         default: return loai
@@ -118,6 +147,7 @@ struct HanhDong: Codable, Identifiable, Hashable {
         switch loai {
         case "cam_xuc": return "\(camXuc ?? "Thích") · \(noiDungBai ?? "")"
         case "binh_luan": return noiDung ?? ""
+        case "ghe": return [camXuc, noiDung].compactMap { $0 }.joined(separator: " · ")
         default: return ghiChu ?? noiDungBai ?? ""
         }
     }
@@ -151,6 +181,13 @@ final class Kho: ObservableObject {
             if !t.coHoSo { ds.append("\(t.ten): chưa đăng nhập Facebook") }
             if let d = t.tamDung { ds.append("\(t.ten): tạm dừng tới \(gioNgan(d.den)) — \(d.lyDo ?? "")") }
             if t.loi > 0 { ds.append("\(t.ten): \(t.loi) lỗi hôm nay") }
+            for n in t.nguon ?? [] {
+                if let c = n.canhBao {
+                    let chu = c.hasPrefix("TRANG_CHUA_VAO_NHOM") ? "Trang chưa vào nhóm (hoặc không bình luận được dưới tên Trang)"
+                        : c.hasPrefix("SO_NGOAI") || c.contains("so-ghe") ? "sổ ghé chung lỗi — lượt ghé bị bỏ" : c
+                    ds.append("\(t.ten) · \(n.tenNgan): \(chu)")
+                }
+            }
         }
         return ds
     }
@@ -251,14 +288,18 @@ final class Kho: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.lamMoi() }
     }
 
-    func chayThat(_ t: TrangTT) {
-        guard hoi("Chạy thật 1 lượt cho \(t.ten)?",
-                  "Lướt bảng tin, thả cảm xúc và đăng bình luận công khai dưới tên \(t.ten), trong hạn mức ngày (kể cả ngoài giờ hoạt động). Mất khoảng 5–10 phút, chạy ngầm — theo dõi ở mục Nhật ký.",
+    /// nguon nil = mọi nguồn đang bật của Trang.
+    func chayThat(_ t: TrangTT, nguon: NguonTT? = nil) {
+        let viec = nguon.map { "nguồn “\($0.tenNgan)”" } ?? "mọi nguồn đang bật"
+        guard hoi("Chạy thật 1 lượt cho \(t.ten) — \(viec)?",
+                  "Thả cảm xúc, đăng bình luận công khai dưới tên \(t.ten) và ghé trang người khác (tuỳ nguồn), trong hạn mức ngày (kể cả ngoài giờ hoạt động). Mỗi nguồn mất khoảng 5–15 phút, chạy ngầm — theo dõi ở mục Nhật ký.",
                   "Chạy thật") else { return }
-        chayNen(t.ma, ["src/chay-mot-luot.mjs", "--bo-qua-gio", t.ma])
+        chayNen(t.ma, ["src/chay-mot-luot.mjs", "--bo-qua-gio"] + (nguon.map { ["--nguon", $0.id] } ?? []) + [t.ma])
     }
 
-    func chayThu(_ t: TrangTT) { chayNen(t.ma, ["src/chay-mot-luot.mjs", "--thu", t.ma]) }
+    func chayThu(_ t: TrangTT, nguon: NguonTT? = nil) {
+        chayNen(t.ma, ["src/chay-mot-luot.mjs", "--thu", "--bo-qua-gio"] + (nguon.map { ["--nguon", $0.id] } ?? []) + [t.ma])
+    }
 
     func dangNhap(ma: String, ten: String) {
         bao("Đăng nhập \(ten)",

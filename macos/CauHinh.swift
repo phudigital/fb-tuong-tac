@@ -5,32 +5,225 @@ import Foundation
 
 struct MoiLuotCH: Codable, Hashable { var cuon = 10; var binhLuan = 3; var camXuc = 6 }
 struct MoiNgayCH: Codable, Hashable { var binhLuan = 8; var camXuc = 20 }
+struct TranNgayCH: Codable, Hashable { var binhLuan = 15; var camXuc = 40; var ghe = 10 }
+struct HanMucCH: Codable, Hashable { var binhLuan = 0; var camXuc = 0; var ghe = 0 }
+struct GheTuBaiCH: Codable, Hashable { var soBai = 4; var nguoiMoiBai = 5 }
+
+/// Bộ giải mã dễ dãi: khoá thiếu hoặc sai kiểu → giữ giá trị mặc định.
+struct KhoaTuDo: CodingKey {
+    var stringValue: String
+    init(_ s: String) { stringValue = s }
+    init?(stringValue: String) { self.stringValue = stringValue }
+    var intValue: Int? { nil }
+    init?(intValue: Int) { nil }
+}
+extension KeyedDecodingContainer where K == KhoaTuDo {
+    func lay<T: Decodable>(_ k: String, _ macDinh: T) -> T { (try? decodeIfPresent(T.self, forKey: KhoaTuDo(k))) ?? macDinh }
+}
+
+/// Một nguồn của Trang: bảng tin, nhóm, người bình luận bài của Trang (spec 5.1). Mặc định giống src/lib/nguon.mjs.
+struct NguonCH: Codable, Hashable, Identifiable {
+    static let loaiHopLe = ["bang-tin", "nhom", "bai-minh"]
+    var id = "bang-tin"
+    var loai = "bang-tin"
+    var bat = true
+    var lich: [String] = []
+    // bảng tin + nhóm
+    var cuon = 10
+    var luotBinhLuan = 3, luotCamXuc = 6, luotGhe = 0
+    var ngayBinhLuan = 8, ngayCamXuc = 20, ngayGhe = 0
+    // nhóm
+    var url = ""
+    var ten = ""
+    var cheDo = "tuong-tac"
+    var sapXep = "moi"
+    var diemToiThieu = 6
+    var diemBinhLuan = 8
+    var chuDeUuTien: [String] = []
+    var giongVan = ""
+    var tuNe: [String] = []
+    var baiToiDaNgay = 3
+    var gheTuBai = GheTuBaiCH()
+    // bài của Trang
+    var soBai = 10
+    var chiNguoiTrongNgay = 7
+
+    static func moi(_ loai: String) -> NguonCH {
+        var n = NguonCH()
+        n.loai = loai
+        switch loai {
+        case "nhom":
+            n.id = "nhom-moi"; n.cuon = 8
+            n.luotBinhLuan = 2; n.luotCamXuc = 5; n.luotGhe = 2
+            n.ngayBinhLuan = 4; n.ngayCamXuc = 10; n.ngayGhe = 4
+        case "bai-minh":
+            n.id = "bai-minh"; n.luotGhe = 4; n.ngayGhe = 8
+            n.luotBinhLuan = 0; n.luotCamXuc = 0; n.ngayBinhLuan = 0; n.ngayCamXuc = 0
+        default:
+            n.id = "bang-tin"
+        }
+        return n
+    }
+
+    var tenHienThi: String {
+        switch loai {
+        case "bang-tin": return "Bảng tin"
+        case "bai-minh": return "Người bình luận bài của Trang"
+        default: return ten.isEmpty ? (NguonCH.soNhom(url).map { "Nhóm \($0)" } ?? "Nhóm (chưa có link)") : ten
+        }
+    }
+    var bieuTuong: String {
+        switch loai {
+        case "bang-tin": return "newspaper"
+        case "bai-minh": return "bubble.left.and.bubble.right"
+        default: return "person.3"
+        }
+    }
+
+    /// Số / tên nhóm trong link facebook.com/groups/<…> (như idNhom ở bộ máy).
+    static func soNhom(_ url: String) -> String? {
+        let re = try! NSRegularExpression(pattern: "^https?://(?:www\\.|m\\.|web\\.)?facebook\\.com/groups/([A-Za-z0-9._-]+)", options: .caseInsensitive)
+        let s = url.trimmingCharacters(in: .whitespaces)
+        guard let m = re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)), let r = Range(m.range(at: 1), in: s) else { return nil }
+        return String(s[r])
+    }
+
+    init() {}
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: KhoaTuDo.self)
+        let loai = c.lay("loai", "bang-tin")
+        var n = NguonCH.moi(loai)
+        n.loai = loai
+        n.id = c.lay("id", n.id)
+        n.bat = c.lay("bat", true)
+        n.lich = c.lay("lich", [String]())
+        if let l = try? c.nestedContainer(keyedBy: KhoaTuDo.self, forKey: KhoaTuDo("moiLuot")) {
+            n.cuon = l.lay("cuon", n.cuon); n.luotBinhLuan = l.lay("binhLuan", n.luotBinhLuan)
+            n.luotCamXuc = l.lay("camXuc", n.luotCamXuc); n.luotGhe = l.lay("ghe", n.luotGhe)
+        }
+        if let l = try? c.nestedContainer(keyedBy: KhoaTuDo.self, forKey: KhoaTuDo("moiNgay")) {
+            n.ngayBinhLuan = l.lay("binhLuan", n.ngayBinhLuan); n.ngayCamXuc = l.lay("camXuc", n.ngayCamXuc); n.ngayGhe = l.lay("ghe", n.ngayGhe)
+        }
+        n.url = c.lay("url", ""); n.ten = c.lay("ten", ""); n.cheDo = c.lay("cheDo", n.cheDo); n.sapXep = c.lay("sapXep", n.sapXep)
+        n.diemToiThieu = c.lay("diemToiThieu", n.diemToiThieu); n.diemBinhLuan = c.lay("diemBinhLuan", n.diemBinhLuan)
+        n.chuDeUuTien = c.lay("chuDeUuTien", [String]()); n.giongVan = c.lay("giongVan", ""); n.tuNe = c.lay("tuNe", [String]())
+        n.baiToiDaNgay = c.lay("baiToiDaNgay", n.baiToiDaNgay); n.gheTuBai = c.lay("gheTuBai", n.gheTuBai)
+        n.soBai = c.lay("soBai", n.soBai); n.chiNguoiTrongNgay = c.lay("chiNguoiTrongNgay", n.chiNguoiTrongNgay)
+        self = n
+    }
+
+    /// Chỉ ghi các trường của đúng loại nguồn.
+    func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: KhoaTuDo.self)
+        func g<T: Encodable>(_ k: String, _ v: T) throws { try c.encode(v, forKey: KhoaTuDo(k)) }
+        try g("id", id); try g("loai", loai); try g("bat", bat); try g("lich", lich)
+        switch loai {
+        case "nhom":
+            try g("url", url); try g("ten", ten); try g("cheDo", cheDo); try g("sapXep", sapXep)
+            try g("moiLuot", ["cuon": cuon, "binhLuan": luotBinhLuan, "camXuc": luotCamXuc, "ghe": luotGhe])
+            try g("moiNgay", ["binhLuan": ngayBinhLuan, "camXuc": ngayCamXuc, "ghe": ngayGhe])
+            try g("diemToiThieu", diemToiThieu); try g("diemBinhLuan", diemBinhLuan)
+            try g("chuDeUuTien", chuDeUuTien); try g("giongVan", giongVan); try g("tuNe", tuNe)
+            try g("baiToiDaNgay", baiToiDaNgay); try g("gheTuBai", gheTuBai)
+        case "bai-minh":
+            try g("soBai", soBai); try g("chiNguoiTrongNgay", chiNguoiTrongNgay)
+            try g("moiLuot", ["ghe": luotGhe]); try g("moiNgay", ["ghe": ngayGhe])
+        default:
+            try g("moiLuot", ["cuon": cuon, "binhLuan": luotBinhLuan, "camXuc": luotCamXuc])
+            try g("moiNgay", ["binhLuan": ngayBinhLuan, "camXuc": ngayCamXuc])
+        }
+    }
+}
 
 struct TrangCH: Codable, Hashable, Identifiable {
     var ma = ""
     var ten = ""
+    var url = ""
     var bat = true
     var gioiThieu = ""
     var giongVan = ""
     var chuDeUuTien: [String] = []
-    var lich: [String] = []
-    var moiLuot = MoiLuotCH()
-    var moiNgay = MoiNgayCH()
+    var tranNgay = TranNgayCH()
+    var khongGheLaiTrongNgay = 14
+    var nguon: [NguonCH] = [NguonCH.moi("bang-tin")]
     var id: String { ma }
 
-    enum CodingKeys: String, CodingKey { case ma, ten, bat, gioiThieu, giongVan, chuDeUuTien, lich, moiLuot, moiNgay }
     init() {}
     init(from d: Decoder) throws {
-        let c = try d.container(keyedBy: CodingKeys.self)
-        ma = try c.decodeIfPresent(String.self, forKey: .ma) ?? ""
-        ten = try c.decodeIfPresent(String.self, forKey: .ten) ?? ""
-        bat = try c.decodeIfPresent(Bool.self, forKey: .bat) ?? true
-        gioiThieu = try c.decodeIfPresent(String.self, forKey: .gioiThieu) ?? ""
-        giongVan = try c.decodeIfPresent(String.self, forKey: .giongVan) ?? ""
-        chuDeUuTien = try c.decodeIfPresent([String].self, forKey: .chuDeUuTien) ?? []
-        lich = try c.decodeIfPresent([String].self, forKey: .lich) ?? []
-        moiLuot = try c.decodeIfPresent(MoiLuotCH.self, forKey: .moiLuot) ?? MoiLuotCH()
-        moiNgay = try c.decodeIfPresent(MoiNgayCH.self, forKey: .moiNgay) ?? MoiNgayCH()
+        let c = try d.container(keyedBy: KhoaTuDo.self)
+        ma = c.lay("ma", ""); ten = c.lay("ten", ""); url = c.lay("url", ""); bat = c.lay("bat", true)
+        gioiThieu = c.lay("gioiThieu", ""); giongVan = c.lay("giongVan", ""); chuDeUuTien = c.lay("chuDeUuTien", [String]())
+        tranNgay = c.lay("tranNgay", TranNgayCH())
+        khongGheLaiTrongNgay = c.lay("khongGheLaiTrongNgay", 14)
+        if let ds = try? c.decodeIfPresent([NguonCH].self, forKey: KhoaTuDo("nguon")) {
+            nguon = ds
+        } else {
+            // Cấu hình cũ: một nguồn bảng tin lấy từ lich / moiLuot / moiNgay của Trang.
+            var n = NguonCH.moi("bang-tin")
+            n.lich = c.lay("lich", [String]())
+            let l = c.lay("moiLuot", MoiLuotCH()), g = c.lay("moiNgay", MoiNgayCH())
+            n.cuon = l.cuon; n.luotBinhLuan = l.binhLuan; n.luotCamXuc = l.camXuc
+            n.ngayBinhLuan = g.binhLuan; n.ngayCamXuc = g.camXuc
+            nguon = [n]
+        }
+    }
+
+    /// Ghi dạng mới, kèm lich / moiLuot / moiNgay lấy từ nguồn bảng tin để bản cũ vẫn đọc được.
+    func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: KhoaTuDo.self)
+        func g<T: Encodable>(_ k: String, _ v: T) throws { try c.encode(v, forKey: KhoaTuDo(k)) }
+        try g("ma", ma); try g("ten", ten); try g("url", url); try g("bat", bat)
+        try g("gioiThieu", gioiThieu); try g("giongVan", giongVan); try g("chuDeUuTien", chuDeUuTien)
+        try g("tranNgay", tranNgay); try g("khongGheLaiTrongNgay", khongGheLaiTrongNgay); try g("nguon", nguon)
+        if let bt = nguon.first(where: { $0.loai == "bang-tin" }) {
+            try g("lich", bt.lich)
+            try g("moiLuot", MoiLuotCH(cuon: bt.cuon, binhLuan: bt.luotBinhLuan, camXuc: bt.luotCamXuc))
+            try g("moiNgay", MoiNgayCH(binhLuan: bt.ngayBinhLuan, camXuc: bt.ngayCamXuc))
+        } else {
+            try g("lich", [String]())
+        }
+    }
+}
+
+struct SoGheNgoaiCH: Codable, Hashable { var script = ""; var log = "" }
+struct MCPCH: Codable, Hashable {
+    var choPhepLamThat = false
+    var moiNgay = HanMucCH(binhLuan: 5, camXuc: 15, ghe: 3)
+    init() {}
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: KhoaTuDo.self)
+        choPhepLamThat = c.lay("choPhepLamThat", false)
+        moiNgay = c.lay("moiNgay", HanMucCH(binhLuan: 5, camXuc: 15, ghe: 3))
+    }
+}
+extension TranNgayCH {
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: KhoaTuDo.self)
+        self.init(binhLuan: c.lay("binhLuan", 15), camXuc: c.lay("camXuc", 40), ghe: c.lay("ghe", 10))
+    }
+}
+extension GheTuBaiCH {
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: KhoaTuDo.self)
+        self.init(soBai: c.lay("soBai", 4), nguoiMoiBai: c.lay("nguoiMoiBai", 5))
+    }
+}
+extension MoiLuotCH {
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: KhoaTuDo.self)
+        self.init(cuon: c.lay("cuon", 10), binhLuan: c.lay("binhLuan", 3), camXuc: c.lay("camXuc", 6))
+    }
+}
+extension MoiNgayCH {
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: KhoaTuDo.self)
+        self.init(binhLuan: c.lay("binhLuan", 8), camXuc: c.lay("camXuc", 20))
+    }
+}
+extension HanMucCH {
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: KhoaTuDo.self)
+        self.init(binhLuan: c.lay("binhLuan", 0), camXuc: c.lay("camXuc", 0), ghe: c.lay("ghe", 0))
     }
 }
 
@@ -43,8 +236,10 @@ struct CauHinh: Codable, Hashable {
     var zalo = true
     var headless = true
     var trang: [TrangCH] = []
+    var soGheNgoai = SoGheNgoaiCH()   // hai ô trống = tắt (ghi null)
+    var mcp = MCPCH()
 
-    enum CodingKeys: String, CodingKey { case ai, gioHoatDong, zalo, headless, trang }
+    enum CodingKeys: String, CodingKey { case ai, gioHoatDong, zalo, headless, trang, soGheNgoai, mcp }
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -53,6 +248,20 @@ struct CauHinh: Codable, Hashable {
         zalo = try c.decodeIfPresent(Bool.self, forKey: .zalo) ?? true
         headless = try c.decodeIfPresent(Bool.self, forKey: .headless) ?? true
         trang = try c.decodeIfPresent([TrangCH].self, forKey: .trang) ?? []
+        soGheNgoai = (try? c.decodeIfPresent(SoGheNgoaiCH.self, forKey: .soGheNgoai)) ?? SoGheNgoaiCH()
+        mcp = (try? c.decodeIfPresent(MCPCH.self, forKey: .mcp)) ?? MCPCH()
+    }
+
+    func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: CodingKeys.self)
+        try c.encode(ai, forKey: .ai)
+        try c.encode(gioHoatDong, forKey: .gioHoatDong)
+        try c.encode(zalo, forKey: .zalo)
+        try c.encode(headless, forKey: .headless)
+        try c.encode(trang, forKey: .trang)
+        let tat = soGheNgoai.script.trimmingCharacters(in: .whitespaces).isEmpty && soGheNgoai.log.trimmingCharacters(in: .whitespaces).isEmpty
+        if tat { try c.encodeNil(forKey: .soGheNgoai) } else { try c.encode(soGheNgoai, forKey: .soGheNgoai) }
+        try c.encode(mcp, forKey: .mcp)
     }
 
     static func doc() -> (CauHinh, String?) {
@@ -78,7 +287,14 @@ struct CauHinh: Codable, Hashable {
         }
         goc["trang"] = ((moi["trang"] as? [[String: Any]]) ?? []).map { t -> [String: Any] in
             var cu = trangCu.first { ($0["ma"] as? String) == (t["ma"] as? String) } ?? [:]
+            let nguonCu = (cu["nguon"] as? [[String: Any]]) ?? []
             t.forEach { cu[$0.key] = $0.value }
+            // Giữ khoá lạ trong từng nguồn (ghép theo id).
+            cu["nguon"] = ((t["nguon"] as? [[String: Any]]) ?? []).map { n -> [String: Any] in
+                var x = nguonCu.first { ($0["id"] as? String) == (n["id"] as? String) } ?? [:]
+                n.forEach { x[$0.key] = $0.value }
+                return x
+            }
             return cu
         }
         let data = try JSONSerialization.data(withJSONObject: goc, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
@@ -100,8 +316,31 @@ struct CauHinh: Codable, Hashable {
             if t.ma.isEmpty || t.ma.range(of: "^[a-z0-9-]+$", options: .regularExpression) == nil { ds.append("Mã Trang “\(t.ma)” chỉ gồm chữ thường không dấu, số, gạch ngang") }
             if !maDaCo.insert(t.ma).inserted { ds.append("Trùng mã Trang \(t.ma)") }
             if t.ten.isEmpty { ds.append("Trang \(t.ma) chưa có tên (phải đúng tên hiển thị trên Facebook)") }
-            for m in t.lich where !hopLe(m) { ds.append("\(t.ten): mốc lịch “\(m)” phải dạng HH:MM") }
+            var idDaCo = Set<String>()
+            for n in t.nguon {
+                let ten = "\(t.ten) · \(n.tenHienThi)"
+                if n.id.range(of: "^[a-z0-9-]+$", options: .regularExpression) == nil { ds.append("\(ten): mã nguồn “\(n.id)” chỉ gồm chữ thường không dấu, số, gạch ngang") }
+                if !idDaCo.insert(n.id).inserted { ds.append("\(t.ten): trùng mã nguồn \(n.id)") }
+                if n.loai == "nhom" && NguonCH.soNhom(n.url) == nil { ds.append("\(ten): link nhóm phải dạng https://www.facebook.com/groups/<số hoặc tên>") }
+                for m in n.lich where !hopLe(m) { ds.append("\(ten): mốc giờ “\(m)” phải dạng HH:MM") }
+            }
         }
+        let sc = soGheNgoai.script.trimmingCharacters(in: .whitespaces), lg = soGheNgoai.log.trimmingCharacters(in: .whitespaces)
+        if sc.isEmpty != lg.isEmpty { ds.append("Sổ ghé chung: cần chọn đủ cả script lẫn tệp sổ (hoặc để trống cả hai)") }
+        return ds
+    }
+
+    /// Nhắc nhở (không chặn lưu).
+    var canhBao: [String] {
+        var ds: [String] = []
+        for t in trang {
+            let tongBL = t.nguon.filter(\.bat).filter { $0.loai != "bai-minh" }.reduce(0) { $0 + $1.ngayBinhLuan }
+            if tongBL > t.tranNgay.binhLuan { ds.append("\(t.ten): tổng bình luận/ngày các nguồn (\(tongBL)) lớn hơn trần của Trang (\(t.tranNgay.binhLuan)) — trần sẽ chặn trước") }
+            if t.tranNgay.binhLuan > 20 { ds.append("\(t.ten): trần \(t.tranNgay.binhLuan) bình luận/ngày khá cao, nên ≤ 20") }
+            if t.nguon.contains(where: { $0.loai == "bai-minh" && $0.bat }) && t.url.isEmpty { ds.append("\(t.ten): nguồn “Người bình luận bài của Trang” cần Link Trang") }
+        }
+        let fm = FileManager.default
+        for p in [soGheNgoai.script, soGheNgoai.log] where !p.isEmpty && !fm.fileExists(atPath: p) { ds.append("Sổ ghé chung: không thấy tệp \(p)") }
         return ds
     }
 }
@@ -118,6 +357,9 @@ final class SoanCauHinh: ObservableObject {
     @Published var hienKhoa = false
     @Published var dangThuAI = false
     @Published var ketQuaAI: String?
+    @Published var dangKiemSo = false
+    @Published var ketQuaSo: String?
+    @Published var daChep: String?
     @Published var nodePath = UserDefaults.standard.string(forKey: "nodePath") ?? "" {
         didSet { UserDefaults.standard.set(nodePath, forKey: "nodePath"); MoiTruong.quenNode(); capNhatNode() }
     }
@@ -171,6 +413,12 @@ struct ManCauHinh: View {
             if !s.ch.loi.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(s.ch.loi, id: \.self) { Label($0, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                }
+                .font(.callout).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal).padding(.bottom, 8)
+            }
+            if !s.ch.canhBao.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(s.ch.canhBao, id: \.self) { Label($0, systemImage: "info.circle").foregroundStyle(.secondary) }
                 }
                 .font(.callout).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal).padding(.bottom, 8)
             }
@@ -270,6 +518,38 @@ struct ManCauHinh: View {
                 Text("Đang dùng: \(s.nodeDangDung)").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 Text("Dữ liệu: \(MoiTruong.thuMucDuLieu)").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
             }
+            Section("Sổ ghé chung (dùng chung với skill bình luận chéo)") {
+                HStack {
+                    TextField("Script engagement_log.py", text: $s.ch.soGheNgoai.script)
+                    Button("Chọn…") { if let p = chonTep("Chọn engagement_log.py") { s.ch.soGheNgoai.script = p } }
+                }
+                HStack {
+                    TextField("Tệp sổ engagement-log.md", text: $s.ch.soGheNgoai.log)
+                    Button("Chọn…") { if let p = chonTep("Chọn engagement-log.md") { s.ch.soGheNgoai.log = p } }
+                }
+                HStack {
+                    Button(s.dangKiemSo ? "Đang kiểm…" : "Kiểm thử") { kiemSoNgoai() }
+                        .disabled(s.dangKiemSo || s.ch.soGheNgoai.script.isEmpty || s.ch.soGheNgoai.log.isEmpty)
+                    if let kq = s.ketQuaSo { Text(kq).font(.caption).foregroundStyle(kq.hasPrefix("Lỗi") ? .red : .green).lineLimit(2) }
+                }
+                Text("Để trống cả hai = tắt. Khi bật, trước mỗi lượt ghé tool hỏi sổ này để không ghé lại người đã được ghé (bởi bất kỳ Trang nào), và ghi thêm người vừa ghé. Sổ lỗi → lượt đó không ghé ai.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("MCP — cho Claude, Codex, Antigravity điều khiển") {
+                Toggle("Cho phép MCP làm thật (thả cảm xúc, bình luận, ghé)", isOn: $s.ch.mcp.choPhepLamThat)
+                Text("Tắt: công cụ bên ngoài chỉ xem và chạy thử. Bật: vẫn phải gửi xac_nhan: true cho từng việc; vẫn theo giờ hoạt động, tạm dừng và trần ngày của Trang.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Stepper("MCP mỗi ngày: tối đa \(s.ch.mcp.moiNgay.camXuc) cảm xúc", value: $s.ch.mcp.moiNgay.camXuc, in: 0...40)
+                Stepper("MCP mỗi ngày: tối đa \(s.ch.mcp.moiNgay.binhLuan) bình luận", value: $s.ch.mcp.moiNgay.binhLuan, in: 0...20)
+                Stepper("MCP mỗi ngày: tối đa \(s.ch.mcp.moiNgay.ghe) lần ghé", value: $s.ch.mcp.moiNgay.ghe, in: 0...20)
+                HStack {
+                    Button("Chép cho Claude Code") { chep(CauHinhMCP.claudeCode(node: s.nodeDangDung)) }
+                    Button("… Claude Desktop / Antigravity") { chep(CauHinhMCP.json(node: s.nodeDangDung)) }
+                    Button("… Codex") { chep(CauHinhMCP.toml(node: s.nodeDangDung)) }
+                }
+                .disabled(!s.nodeDangDung.hasPrefix("/"))
+                if let c = s.daChep { Text(c).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(4) }
+            }
         }
         .formStyle(.grouped)
     }
@@ -296,13 +576,41 @@ struct ManCauHinh: View {
         }
     }
 
+    func chonTep(_ tieuDe: String) -> String? {
+        let p = NSOpenPanel()
+        p.message = tieuDe
+        p.canChooseFiles = true; p.canChooseDirectories = false; p.allowsMultipleSelection = false
+        p.showsHiddenFiles = true
+        NSApp.activate(ignoringOtherApps: true)
+        return p.runModal() == .OK ? p.url?.path : nil
+    }
+
+    func kiemSoNgoai() {
+        s.dangKiemSo = true; s.ketQuaSo = nil
+        let sc = s.ch.soGheNgoai.script, lg = s.ch.soGheNgoai.log
+        DispatchQueue.global().async {
+            // Chỉ đọc: hỏi một link giả, không ghi gì vào sổ.
+            let (ma, ra) = MoiTruong.chay("/usr/bin/env", ["python3", "-I", sc, "check", "--log", lg, "--profile", "https://www.facebook.com/xkfb-kiem-thu"],
+                                          env: MoiTruong.moiTruongNode)
+            let dong = ra.split(separator: "\n").map(String.init).first { $0.hasPrefix("PROFILE") }
+            let kq = ma == 0 && dong != nil ? "Sổ trả lời đúng: \(dong!)" : "Lỗi (mã \(ma)): \(ra.trimmingCharacters(in: .whitespacesAndNewlines).suffix(160))"
+            DispatchQueue.main.async { s.ketQuaSo = kq; s.dangKiemSo = false }
+        }
+    }
+
+    func chep(_ chu: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(chu, forType: .string)
+        s.daChep = "Đã chép:\n" + chu
+    }
+
     func themTrang() {
         var t = TrangCH()
         var n = s.ch.trang.count + 1
         while s.ch.trang.contains(where: { $0.ma == "fb-trang-\(n)" }) { n += 1 }
         t.ma = "fb-trang-\(n)"
         t.ten = ""
-        t.lich = ["09:00", "15:00", "20:00"]
+        t.nguon[0].lich = ["09:00", "15:00", "20:00"]
         s.ch.trang.append(t)
         s.chonTrang = t.ma
     }
@@ -316,9 +624,16 @@ struct ManCauHinh: View {
     }
 }
 
+/// Ô nhập danh sách cách nhau dấu phẩy.
+func dsPhay(_ b: Binding<[String]>) -> Binding<String> {
+    Binding(get: { b.wrappedValue.joined(separator: ", ") },
+            set: { b.wrappedValue = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } })
+}
+
 struct FormTrang: View {
     @Binding var t: TrangCH
     let laMoi: Bool
+    @State private var chonNguon: Int? = nil
     private var kho: Kho { Kho.chung }
 
     var body: some View {
@@ -328,6 +643,7 @@ struct FormTrang: View {
                 TextField("Tên hiển thị trên Facebook", text: $t.ten)
                 Text("Tên phải đúng như ô bình luận ghi “Bình luận dưới tên …” — tool kiểm tên này trước khi đăng.")
                     .font(.caption).foregroundStyle(.secondary)
+                TextField("Link Trang (https://www.facebook.com/…)", text: $t.url)
                 Toggle("Bật trong lịch chạy nền", isOn: $t.bat)
                 HStack {
                     Button("Đăng nhập Facebook cho Trang này…") { kho.dangNhap(ma: t.ma, ten: t.ten) }
@@ -344,25 +660,178 @@ struct FormTrang: View {
                     Text("Giọng văn, cách xưng hô").font(.caption).foregroundStyle(.secondary)
                     TextEditor(text: $t.giongVan).frame(minHeight: 60).font(.body)
                 }
-                TextField("Chủ đề ưu tiên (cách nhau dấu phẩy)", text: Binding(
-                    get: { t.chuDeUuTien.joined(separator: ", ") },
-                    set: { t.chuDeUuTien = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }))
+                TextField("Chủ đề ưu tiên (cách nhau dấu phẩy)", text: dsPhay($t.chuDeUuTien))
             }
-            Section("Lịch & hạn mức") {
-                TextField("Mốc giờ chạy (HH:MM, cách nhau dấu phẩy)", text: Binding(
-                    get: { t.lich.joined(separator: ", ") },
-                    set: { t.lich = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }))
-                Text("Mỗi mốc lệch ngẫu nhiên 0–12 phút cho tự nhiên.").font(.caption).foregroundStyle(.secondary)
-                Stepper("Mỗi lượt: cuộn \(t.moiLuot.cuon) lần", value: $t.moiLuot.cuon, in: 3...30)
-                Stepper("Mỗi lượt: tối đa \(t.moiLuot.camXuc) cảm xúc", value: $t.moiLuot.camXuc, in: 0...15)
-                Stepper("Mỗi lượt: tối đa \(t.moiLuot.binhLuan) bình luận", value: $t.moiLuot.binhLuan, in: 0...8)
-                Stepper("Mỗi ngày: tối đa \(t.moiNgay.camXuc) cảm xúc", value: $t.moiNgay.camXuc, in: 0...60)
-                Stepper("Mỗi ngày: tối đa \(t.moiNgay.binhLuan) bình luận", value: $t.moiNgay.binhLuan, in: 0...25)
-                if t.moiNgay.binhLuan > 12 {
+            Section("Trần mỗi ngày (tổng mọi nguồn, kể cả MCP)") {
+                Stepper("Tối đa \(t.tranNgay.camXuc) cảm xúc", value: $t.tranNgay.camXuc, in: 0...100)
+                Stepper("Tối đa \(t.tranNgay.binhLuan) bình luận", value: $t.tranNgay.binhLuan, in: 0...40)
+                Stepper("Tối đa \(t.tranNgay.ghe) lần ghé trang người khác", value: $t.tranNgay.ghe, in: 0...30)
+                Stepper("Không ghé lại một người trong \(t.khongGheLaiTrongNgay) ngày", value: $t.khongGheLaiTrongNgay, in: 0...90)
+                if t.tranNgay.binhLuan > 20 {
                     Label("Bình luận nhiều mỗi ngày dễ bị Facebook hạn chế Trang.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                 }
             }
+            Section {
+                ForEach(t.nguon.indices, id: \.self) { i in dongNguon(i) }
+                if t.nguon.isEmpty { Text("Chưa có nguồn — Trang sẽ không làm gì.").foregroundStyle(.secondary) }
+            } header: {
+                HStack {
+                    Text("Nguồn")
+                    Spacer()
+                    Menu {
+                        Button("Bảng tin") { them("bang-tin") }.disabled(t.nguon.contains { $0.id == "bang-tin" })
+                        Button("Nhóm…") { them("nhom") }
+                        Button("Người bình luận bài của Trang") { them("bai-minh") }.disabled(t.nguon.contains { $0.id == "bai-minh" })
+                    } label: { Label("Thêm nguồn", systemImage: "plus") }
+                        .menuStyle(.borderlessButton).fixedSize()
+                }
+            }
+            if let i = chonNguon, t.nguon.indices.contains(i) {
+                FormNguon(n: $t.nguon[i], dsId: t.nguon.enumerated().filter { $0.offset != i }.map(\.element.id), coLinkTrang: !t.url.isEmpty)
+                    .id(i)
+            }
         }
         .formStyle(.grouped)
+    }
+
+    func dongNguon(_ i: Int) -> some View {
+        let n = t.nguon[i]
+        let chon = chonNguon == i
+        return HStack {
+            Toggle("", isOn: $t.nguon[i].bat).labelsHidden().toggleStyle(.switch).controlSize(.small)
+            Image(systemName: n.bieuTuong).frame(width: 18).foregroundStyle(n.bat ? Color.accentColor : .secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(n.tenHienThi).lineLimit(1)
+                Text(moTa(n)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer()
+            Button(chon ? "Đóng" : "Sửa") { chonNguon = chon ? nil : i }
+            Button(role: .destructive) { xoa(i) } label: { Image(systemName: "trash") }.buttonStyle(.borderless)
+        }
+    }
+
+    func moTa(_ n: NguonCH) -> String {
+        let lich = n.lich.isEmpty ? "không tự chạy" : "lịch " + n.lich.joined(separator: " · ")
+        switch n.loai {
+        case "nhom":
+            let cd = ["tuong-tac": "tương tác tại nhóm", "ghe": "ghé người bình luận", "ca-hai": "tương tác + ghé"][n.cheDo] ?? n.cheDo
+            return "\(cd) · \(lich)"
+        case "bai-minh": return "ghé tối đa \(n.ngayGhe)/ngày · \(lich)"
+        default: return "\(n.ngayCamXuc) cảm xúc, \(n.ngayBinhLuan) bình luận/ngày · \(lich)"
+        }
+    }
+
+    func them(_ loai: String) {
+        var n = NguonCH.moi(loai)
+        if loai == "nhom" {
+            var k = 1
+            while t.nguon.contains(where: { $0.id == n.id }) { k += 1; n.id = "nhom-moi-\(k)" }
+        }
+        t.nguon.append(n)
+        chonNguon = t.nguon.count - 1
+    }
+
+    func xoa(_ i: Int) {
+        guard kho.hoi("Xoá nguồn “\(t.nguon[i].tenHienThi)”?", "Chỉ xoá khỏi cấu hình (bấm Lưu để áp dụng). Sổ ghi cũ vẫn giữ.", "Xoá") else { return }
+        chonNguon = nil
+        t.nguon.remove(at: i)
+    }
+}
+
+struct FormNguon: View {
+    @Binding var n: NguonCH
+    let dsId: [String]
+    let coLinkTrang: Bool
+
+    var body: some View {
+        Section("Nguồn: \(n.tenHienThi)") {
+            if n.loai == "nhom" {
+                TextField("Link nhóm (https://www.facebook.com/groups/…)", text: Binding(get: { n.url }, set: { doiLink($0) }))
+                TextField("Tên nhóm (để trống — tự điền khi chạy lần đầu)", text: $n.ten)
+                Text("Trang phải là thành viên nhóm và bình luận được dưới tên Trang; nếu không, lượt sẽ báo “Trang chưa vào nhóm” và không gõ chữ nào.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Picker("Làm gì", selection: $n.cheDo) {
+                    Text("Tương tác tại nhóm").tag("tuong-tac")
+                    Text("Ghé trang người bình luận").tag("ghe")
+                    Text("Cả hai").tag("ca-hai")
+                }
+                Picker("Đọc bài", selection: $n.sapXep) {
+                    Text("Mới nhất").tag("moi")
+                    Text("Nổi bật (mặc định của nhóm)").tag("noi-bat")
+                }
+            }
+            if n.loai == "bai-minh" {
+                if !coLinkTrang { Label("Cần điền Link Trang ở trên.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                Stepper("Quét bình luận \(n.soBai) bài gần nhất của Trang", value: $n.soBai, in: 1...30)
+                Stepper("Chỉ người bình luận trong \(n.chiNguoiTrongNgay) ngày qua", value: $n.chiNguoiTrongNgay, in: 1...60)
+            }
+            TextField("Mốc giờ chạy (HH:MM, cách nhau dấu phẩy; trống = chỉ chạy tay / MCP)", text: dsPhay($n.lich))
+            Text("Mã nguồn: \(n.id)").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+        }
+        if n.loai != "bai-minh" {
+            Section("Mỗi lượt") {
+                Stepper("Cuộn \(n.cuon) lần", value: $n.cuon, in: 3...30)
+                Stepper("Tối đa \(n.luotCamXuc) cảm xúc", value: $n.luotCamXuc, in: 0...15)
+                Stepper("Tối đa \(n.luotBinhLuan) bình luận", value: $n.luotBinhLuan, in: 0...8)
+                if n.loai == "nhom" && n.cheDo != "tuong-tac" { Stepper("Tối đa \(n.luotGhe) người ghé", value: $n.luotGhe, in: 0...10) }
+            }
+            Section("Mỗi ngày (của nguồn này)") {
+                Stepper("Tối đa \(n.ngayCamXuc) cảm xúc", value: $n.ngayCamXuc, in: 0...60)
+                Stepper("Tối đa \(n.ngayBinhLuan) bình luận", value: $n.ngayBinhLuan, in: 0...25)
+                if n.loai == "nhom" && n.cheDo != "tuong-tac" { Stepper("Tối đa \(n.ngayGhe) người ghé", value: $n.ngayGhe, in: 0...20) }
+            }
+        } else {
+            Section("Hạn mức ghé") {
+                Stepper("Mỗi lượt: tối đa \(n.luotGhe) người", value: $n.luotGhe, in: 0...10)
+                Stepper("Mỗi ngày: tối đa \(n.ngayGhe) người", value: $n.ngayGhe, in: 0...20)
+            }
+        }
+        if n.loai == "nhom" {
+            Section("Chọn bài trong nhóm") {
+                Stepper("AI chấm từ \(n.diemToiThieu)/10 mới tương tác", value: $n.diemToiThieu, in: 1...10)
+                Stepper("Từ \(n.diemBinhLuan)/10 mới bình luận (dưới mức chỉ thả cảm xúc)", value: $n.diemBinhLuan, in: 1...10)
+                Stepper("Bỏ bài cũ hơn \(n.baiToiDaNgay) ngày", value: $n.baiToiDaNgay, in: 1...30)
+                TextField("Từ cần né (bài / người có từ này thì bỏ; cách nhau dấu phẩy)", text: dsPhay($n.tuNe))
+                TextField("Chủ đề quan tâm trong nhóm (trống = theo Trang)", text: dsPhay($n.chuDeUuTien))
+                VStack(alignment: .leading) {
+                    Text("Giọng văn trong nhóm (trống = theo Trang)").font(.caption).foregroundStyle(.secondary)
+                    TextEditor(text: $n.giongVan).frame(minHeight: 44).font(.body)
+                }
+            }
+            if n.cheDo != "tuong-tac" {
+                Section("Ghé người bình luận trong nhóm") {
+                    Stepper("Lấy từ \(n.gheTuBai.soBai) bài nhiều bình luận nhất", value: $n.gheTuBai.soBai, in: 1...10)
+                    Stepper("Tối đa \(n.gheTuBai.nguoiMoiBai) người mỗi bài", value: $n.gheTuBai.nguoiMoiBai, in: 1...15)
+                }
+            }
+        }
+    }
+
+    /// Dán link nhóm → tự đặt mã nguồn nhom-<số nhóm> (nếu mã đang là mã tự tạo).
+    func doiLink(_ s: String) {
+        n.url = s.trimmingCharacters(in: .whitespaces)
+        guard n.id.hasPrefix("nhom-"), let so = NguonCH.soNhom(n.url) else { return }
+        let goc = "nhom-" + so.lowercased().replacingOccurrences(of: "[^a-z0-9-]", with: "-", options: .regularExpression)
+        var id = goc, k = 2
+        while dsId.contains(id) { id = "\(goc)-\(k)"; k += 1 }
+        n.id = id
+    }
+}
+
+/// Chuỗi cấu hình máy chủ MCP cho các công cụ bên ngoài (đường dẫn node + mcp.mjs trong app + thư mục dữ liệu).
+enum CauHinhMCP {
+    static let ten = "xay-kenh-facebook"
+    static var tepMCP: String { MoiTruong.thuMucMay + "/src/mcp.mjs" }
+    static func nhay(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
+    static func claudeCode(node: String) -> String {
+        "claude mcp add \(ten) -e XKFB_DATA=\(nhay(MoiTruong.thuMucDuLieu)) -- \(nhay(node)) \(nhay(tepMCP))"
+    }
+    static func json(node: String) -> String {
+        let o: [String: Any] = ["mcpServers": [ten: ["command": node, "args": [tepMCP], "env": ["XKFB_DATA": MoiTruong.thuMucDuLieu]]]]
+        let d = (try? JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])) ?? Data()
+        return String(decoding: d, as: UTF8.self)
+    }
+    static func toml(node: String) -> String {
+        "[mcp_servers.\(ten)]\ncommand = \(nhay(node))\nargs = [\(nhay(tepMCP))]\nenv = { XKFB_DATA = \(nhay(MoiTruong.thuMucDuLieu)) }"
     }
 }

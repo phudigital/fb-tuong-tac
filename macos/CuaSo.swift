@@ -106,7 +106,7 @@ struct ManTongQuan: View {
                     .background(RoundedRectangle(cornerRadius: 10).fill(.orange.opacity(0.1)))
                 }
 
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 16)], spacing: 16) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
                     ForEach(kho.trangThai?.trang ?? []) { TheTrang(t: $0) }
                 }
 
@@ -153,8 +153,20 @@ struct TheTrang: View {
                 }
                 .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(mau.opacity(0.12)))
             }
-            ThanhHanMuc(ten: "Cảm xúc hôm nay", da: t.camXuc, toiDa: t.camXucToiDa, mau: .pink)
-            ThanhHanMuc(ten: "Bình luận hôm nay", da: t.binhLuan, toiDa: t.binhLuanToiDa, mau: .blue)
+            if let cx = t.tran("camXuc"), let bl = t.tran("binhLuan"), let gh = t.tran("ghe") {
+                ThanhHanMuc(ten: "Cảm xúc hôm nay", da: cx.0, toiDa: cx.1, mau: .pink)
+                ThanhHanMuc(ten: "Bình luận hôm nay", da: bl.0, toiDa: bl.1, mau: .blue)
+                ThanhHanMuc(ten: "Ghé hôm nay", da: gh.0, toiDa: gh.1, mau: .green)
+            } else {
+                ThanhHanMuc(ten: "Cảm xúc hôm nay", da: t.camXuc, toiDa: t.camXucToiDa, mau: .pink)
+                ThanhHanMuc(ten: "Bình luận hôm nay", da: t.binhLuan, toiDa: t.binhLuanToiDa, mau: .blue)
+            }
+            if let ds = t.nguon, !ds.isEmpty {
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(ds) { DongNguonTT(n: $0, trangBat: t.bat) }
+                }
+                .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.35)))
+            }
             HStack {
                 Label("Lịch \(t.lich.joined(separator: " · "))", systemImage: "clock").font(.caption).foregroundStyle(.secondary)
                 Spacer()
@@ -179,9 +191,19 @@ struct TheTrang: View {
             }
             Divider()
             HStack {
-                Button("Chạy ngay") { kho.chayThat(t) }.disabled(t.dangChay != nil || !t.coHoSo)
-                Button("Chạy thử") { kho.chayThu(t) }.disabled(t.dangChay != nil || !t.coHoSo)
-                    .help("Lướt + AI chọn bài + tìm nút, không đăng gì")
+                Menu("Chạy ngay") {
+                    Button("Mọi nguồn đang bật") { kho.chayThat(t) }
+                    Divider()
+                    ForEach(t.nguon ?? []) { n in Button(n.tenNgan) { kho.chayThat(t, nguon: n) } }
+                } primaryAction: { kho.chayThat(t) }
+                    .fixedSize().disabled(t.dangChay != nil || !t.coHoSo)
+                Menu("Chạy thử") {
+                    Button("Mọi nguồn đang bật") { kho.chayThu(t) }
+                    Divider()
+                    ForEach(t.nguon ?? []) { n in Button(n.tenNgan) { kho.chayThu(t, nguon: n) } }
+                } primaryAction: { kho.chayThu(t) }
+                    .fixedSize().disabled(t.dangChay != nil || !t.coHoSo)
+                    .help("Đọc + AI chọn + gõ thử rồi xoá, không đăng gì. Bấm mũi tên để chọn một nguồn.")
                 Spacer()
                 Menu {
                     if t.tamDung != nil {
@@ -203,36 +225,82 @@ struct TheTrang: View {
     }
 }
 
+struct DongNguonTT: View {
+    let n: NguonTT
+    let trangBat: Bool
+    var soLieu: String {
+        let ten = ["camXuc": "cảm xúc", "binhLuan": "bình luận", "ghe": "ghé"]
+        return ["camXuc", "binhLuan", "ghe"].compactMap { k -> String? in
+            let da = n.homNay[k] ?? 0
+            if let td = n.toiDa[k] { return td == 0 && da == 0 ? nil : "\(ten[k]!) \(da)/\(td)" }
+            return da > 0 ? "\(ten[k]!) \(da)" : nil
+        }.joined(separator: " · ")
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 6) {
+                Image(systemName: n.bieuTuong).font(.caption).frame(width: 14).foregroundStyle(n.bat ? Color.accentColor : .secondary)
+                Text(n.tenNgan).font(.callout).lineLimit(1).foregroundStyle(n.bat ? .primary : .secondary)
+                Spacer()
+                Text(!n.bat ? "tắt" : n.keTiep.map { "kế: \($0)" } ?? (n.lich.isEmpty ? "chạy tay" : (trangBat ? "—" : "Trang tắt")))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if !soLieu.isEmpty { Text(soLieu).font(.caption).foregroundStyle(.secondary).padding(.leading, 20) }
+            if let c = n.canhBao {
+                Text(c.hasPrefix("TRANG_CHUA_VAO_NHOM") ? "Trang chưa vào nhóm hoặc không bình luận được dưới tên Trang" : c)
+                    .font(.caption).foregroundStyle(.orange).lineLimit(2).padding(.leading, 20)
+            }
+        }
+    }
+}
+
 // MARK: - Nhật ký
 
 struct ManNhatKy: View {
     @ObservedObject var kho = Kho.chung
     @State private var loc: LoaiDong = .tatCa
     @State private var trang = "__tat_ca"
+    @State private var nguon = "__tat_ca"
     @State private var tim = ""
     @State private var tuCuon = true
+
+    /// Các nguồn thấy trong nhật ký (của Trang đang lọc), theo thứ tự xuất hiện.
+    var dsNguon: [String] {
+        var thay = Set<String>()
+        return kho.nhatKy.compactMap { d in
+            guard let n = d.nguon, trang == "__tat_ca" || d.ma == trang, thay.insert(n).inserted else { return nil }
+            return n
+        }
+    }
 
     var dsLoc: [DongNhatKy] {
         kho.nhatKy.filter { d in
             (loc == .tatCa || d.loai == loc) &&
             (trang == "__tat_ca" || d.ma == trang) &&
+            (nguon == "__tat_ca" || (d.nguon ?? "bang-tin") == nguon || d.nguon == "mcp→" + nguon) &&
             (tim.isEmpty || d.noiDung.localizedCaseInsensitiveContains(tim) || (d.ma ?? "").contains(tim))
         }
     }
 
     var body: some View {
         VStack(spacing: 0) {
+            Picker("", selection: $loc) {
+                ForEach(LoaiDong.allCases.filter { $0 != .khac }) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            .padding(.horizontal, 10).padding(.top, 10)
             HStack {
-                Picker("", selection: $loc) {
-                    ForEach(LoaiDong.allCases.filter { $0 != .khac }) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented).fixedSize()
                 Picker("", selection: $trang) {
                     Text("Mọi Trang").tag("__tat_ca")
                     Text("Lịch (hệ thống)").tag("lich")
                     ForEach(kho.trangThai?.trang ?? []) { Text($0.ten).tag($0.ma) }
                 }
                 .fixedSize()
+                Picker("", selection: $nguon) {
+                    Text("Mọi nguồn").tag("__tat_ca")
+                    ForEach(dsNguon.filter { !$0.hasPrefix("mcp→") }, id: \.self) { Text(tenNguon($0)).tag($0) }
+                }
+                .frame(maxWidth: 260)
                 TextField("Tìm…", text: $tim).textFieldStyle(.roundedBorder).frame(minWidth: 120)
                 Toggle("Tự cuộn", isOn: $tuCuon).toggleStyle(.checkbox)
                 Menu {
@@ -264,6 +332,14 @@ struct ManNhatKy: View {
     }
 }
 
+/// Tên dễ đọc của một id nguồn, tra trong tình trạng các Trang.
+func tenNguon(_ id: String) -> String {
+    for t in Kho.chung.trangThai?.trang ?? [] {
+        if let n = t.nguon?.first(where: { $0.id == id }) { return n.tenNgan }
+    }
+    return id == "mcp" ? "MCP" : id
+}
+
 struct DongView: View {
     let d: DongNhatKy
     let ten: [String: String]
@@ -277,6 +353,9 @@ struct DongView: View {
                     .padding(.horizontal, 5).padding(.vertical, 1)
                     .background(Capsule().fill(Color.accentColor.opacity(0.12)))
                     .fixedSize()
+            }
+            if let n = d.nguon, n != "bang-tin" {
+                Text(n.hasPrefix("mcp") ? "MCP" : tenNguon(n)).font(.caption2).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: 140).fixedSize()
             }
             if d.thu { Text("thử").font(.caption2).foregroundStyle(.purple) }
             Text(d.noiDung).font(.callout).foregroundStyle(d.loai == .loi ? .red : .primary).textSelection(.enabled)
@@ -303,6 +382,7 @@ struct ManHoatDong: View {
                     Text("Mọi việc").tag("__tat_ca")
                     Text("Bình luận").tag("binh_luan")
                     Text("Cảm xúc").tag("cam_xuc")
+                    Text("Ghé").tag("ghe")
                     Text("Lỗi").tag("loi")
                 }
                 .pickerStyle(.segmented).fixedSize()
@@ -318,10 +398,13 @@ struct ManHoatDong: View {
             Table(ds, selection: $chon) {
                 TableColumn("Lúc") { Text(gioNgan($0.luc)).monospacedDigit() }.width(min: 70, ideal: 90, max: 110)
                 TableColumn("Trang") { Text(kho.tenTrang[$0.trang] ?? $0.trang) }.width(min: 70, ideal: 110, max: 160)
+                TableColumn("Nguồn") { h in
+                    Text(tenNguon(h.nguon ?? "bang-tin") + (h.ghe == true ? " · ghé" : "")).lineLimit(1)
+                }.width(min: 70, ideal: 120, max: 200)
                 TableColumn("Việc") { h in
-                    Text(h.tenLoai).foregroundStyle(h.loai == "binh_luan" ? .blue : h.loai == "loi" ? .red : .pink)
+                    Text(h.tenLoai).foregroundStyle(h.loai == "binh_luan" ? .blue : h.loai == "loi" ? .red : h.loai == "ghe" ? .green : .pink)
                 }.width(min: 60, ideal: 75, max: 90)
-                TableColumn("Bài của") { Text($0.tacGia ?? "") }.width(min: 80, ideal: 130, max: 200)
+                TableColumn("Bài của / Người") { Text($0.tacGia ?? "") }.width(min: 80, ideal: 130, max: 200)
                 TableColumn("Nội dung") { Text($0.tomTat).lineLimit(2).help($0.tomTat) }
             }
             .contextMenu(forSelectionType: HanhDong.ID.self) { ids in
