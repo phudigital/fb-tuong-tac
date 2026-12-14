@@ -13,7 +13,7 @@ export const CHAY = { 'bang-tin': bangTin.chay, 'bai-minh': baiMinh.chay, nhom: 
 
 /** Nhãn nhật ký: [ma][nguon] hoặc [ma][mcp→nguon]; thêm [thử] khi chạy thử. */
 export function nhanNhatKy(ma, nguonId, { thu = false, nhan = 'lich' } = {}) {
-  return `[${ma}][${nhan === 'mcp' ? `mcp→${nguonId}` : nguonId}]${thu ? '[thử]' : ''}`;
+  return `[${ma}][${nhan === 'mcp' && nguonId !== 'mcp' ? `mcp→${nguonId}` : nguonId}]${thu ? '[thử]' : ''}`;
 }
 
 /**

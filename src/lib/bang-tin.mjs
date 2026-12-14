@@ -21,7 +21,7 @@ export function chonNhanGio(ungVien, now = new Date()) {
  *  Giao diện 12/2026: mỗi bài nằm trong div[data-virtualized]; nút có data-ad-rendering-role
  *  (profile_name, story_message, like_button, comment_button, share_button); nhãn nút có tên tác giả
  *  ("Bày tỏ cảm xúc Thích về bài viết của X", "Bình luận về bài viết của X, 2 bình luận"). */
-function docBaiTrongTrang() {
+function docBaiTrongTrang({ chon = 'div[data-virtualized]', donLe = false } = {}) {
   const kq = [];
   // Rút gọn link bài thành dạng ổn định (bỏ __cft__, giữ mã bài) để làm khoá chống trùng.
   const gonLink = (h) => {
@@ -41,9 +41,9 @@ function docBaiTrongTrang() {
     return Math.round(n);
   };
   const nhan = (el, re) => [...el.querySelectorAll('[aria-label]')].map((x) => x.getAttribute('aria-label')).find((l) => re.test(l)) || '';
-  for (const el of document.querySelectorAll('div[data-virtualized]')) {
+  for (const el of document.querySelectorAll(chon)) {
     if (el.offsetHeight < 150) continue;
-    if (!el.querySelector('[data-ad-rendering-role="profile_name"]')) continue;
+    if (!donLe && !el.querySelector('[data-ad-rendering-role="profile_name"]')) continue;
     const nutThich = el.querySelector('[data-ad-rendering-role="like_button"]')?.closest('[role="button"]');
     const nhanThich = nutThich?.getAttribute('aria-label') || '';
     const nhanBL = nhan(el, /^Bình luận về bài viết của /);
@@ -120,6 +120,59 @@ export async function luotBangTin(page, { cuon = 10, url = 'https://www.facebook
   }
   const now = new Date();
   return [...theoId.values()].map(({ ungVienGio, ...b }) => ({ ...b, ...chonNhanGio(ungVienGio, now) }));
+}
+
+/** Chạy trong trình duyệt, trang một bài không có div[data-virtualized] (permalink, trình xem ảnh /photo/?fbid=):
+ *  leo từ nút Thích đầu tiên lên khối chứa tên tác giả, hoặc khung bên của trình xem ảnh (role=complementary),
+ *  đánh dấu data-xk-don để docBaiTrongTrang đọc được. */
+function danhDauBaiDon() {
+  const nut = document.querySelector('[data-ad-rendering-role="like_button"]');
+  let el = nut;
+  while (el && el !== document.body) {
+    if (el.offsetHeight >= 150 && (el.querySelector('[data-ad-rendering-role="profile_name"]') || el.getAttribute('role') === 'complementary')) break;
+    el = el.parentElement;
+  }
+  if (!el || el === document.body) return false;
+  el.setAttribute('data-xk-don', '1');
+  return true;
+}
+
+/** Rút gọn link bài như trong trình duyệt (bỏ __cft__, #…; giữ story_fbid / fbid / v). */
+export function gonLinkBai(h) {
+  try {
+    const u = new URL(h);
+    for (const k of ['story_fbid', 'fbid', 'v']) if (u.searchParams.get(k)) return `${u.origin}${u.pathname}?${k}=${u.searchParams.get(k)}`;
+    return u.origin + u.pathname;
+  } catch {
+    return h;
+  }
+}
+
+/** Chọn bài vừa mở theo link: link bài mở thành hộp thoại phủ lên bảng tin (bảng tin phía sau có thể có bài chia sẻ
+ *  lại cùng link), nên ưu tiên bài trong hộp thoại; không có thì bài trùng link; còn đúng một bài thì lấy; mơ hồ → null. */
+export function chonBaiMoRa(trongHop, tatCa, url) {
+  const dich = gonLinkBai(url);
+  if (trongHop.length) return trongHop.find((b) => b.link === dich) || trongHop[0];
+  return tatCa.find((b) => b.link === dich) || (tatCa.length === 1 ? tatCa[0] : null);
+}
+
+/** Mở một bài theo link (dùng cho MCP). Trả thông tin bài (có id data-xk để thaCamXuc / binhLuan dùng), hoặc ném lỗi. */
+export async function moBai(page, url) {
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await nguNgauNhien(3000, 6000);
+  const chan = await kiemBiChan(page);
+  if (chan) throw new Error(`BI_CHAN ${chan}`);
+  await cuonChuot(page, 1);
+  await nguNgauNhien(800, 1600);
+  const trongHop = await page.evaluate(docBaiTrongTrang, { chon: '[role="dialog"] div[data-virtualized]' });
+  const tatCa = trongHop.length ? trongHop : await page.evaluate(docBaiTrongTrang);
+  let b = chonBaiMoRa(trongHop, tatCa, url);
+  if (!b && !tatCa.length && (await page.evaluate(danhDauBaiDon))) {
+    b = (await page.evaluate(docBaiTrongTrang, { chon: '[data-xk-don]', donLe: true }))[0] || null; // trình xem ảnh
+  }
+  if (!b) throw new Error('không đọc được bài ở link này (bài bị xoá, riêng tư, không phải link bài, hoặc trang có nhiều bài mà không bài nào trùng link)');
+  const { ungVienGio, ...ra } = b;
+  return { ...ra, ...chonNhanGio(ungVienGio, new Date()), link: ra.link || gonLinkBai(url) };
 }
 
 /** Lọc bài có thể đưa cho AI chấm. */
