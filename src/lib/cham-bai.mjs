@@ -84,6 +84,7 @@ export function bocJSON(txt) {
 /** Câu bình luận có an toàn để đăng không. Trả null nếu ổn, chuỗi lý do nếu không. */
 export function kiemCau(s) {
   if (!s || typeof s !== 'string') return 'rỗng';
+  if (/[\r\n\u2028\u2029]/.test(s)) return 'có xuống dòng'; // Enter trên Facebook = đăng ngay
   const n = [...s].length;
   if (n < 8 || n > 200) return `độ dài ${n}`;
   if (/https?:\/\/|www\.|\.(com|vn|net)\b/i.test(s)) return 'có link';
@@ -101,7 +102,7 @@ export function chuanHoa(ketQua, bai) {
     .filter((k) => k && coId.has(String(k.id)))
     .map((k) => {
       const camXuc = CAM_XUC.includes(k.cam_xuc) ? k.cam_xuc : 'Thích';
-      let binhLuan = typeof k.binh_luan === 'string' ? k.binh_luan.trim().replace(/^["'“]+|["'”]+$/g, '') : null;
+      let binhLuan = typeof k.binh_luan === 'string' ? k.binh_luan.replace(/\s+/g, ' ').trim().replace(/^["'“]+|["'”]+$/g, '') : null;
       const loiCau = binhLuan ? kiemCau(binhLuan) : null;
       if (loiCau) binhLuan = null;
       return {
@@ -168,7 +169,7 @@ export function chuanHoaGhe(ketQua, bai) {
   if (!k || k.bo_qua === true) return { id: null, camXuc: null, binhLuan: null, boQua: true, lyDo: lyDo || 'AI bỏ qua', loiCau: null };
   if (!coId.has(String(k.id))) return { id: null, camXuc: null, binhLuan: null, boQua: true, lyDo: `AI chọn bài lạ "${k.id}"`, loiCau: null };
   const camXuc = CAM_XUC.includes(k.cam_xuc) ? k.cam_xuc : 'Thích';
-  let binhLuan = typeof k.binh_luan === 'string' ? k.binh_luan.trim().replace(/^["'“]+|["'”]+$/g, '') : null;
+  let binhLuan = typeof k.binh_luan === 'string' ? k.binh_luan.replace(/\s+/g, ' ').trim().replace(/^["'“]+|["'”]+$/g, '') : null;
   const loiCau = binhLuan ? kiemCau(binhLuan) : null;
   if (loiCau) binhLuan = null;
   return { id: String(k.id), camXuc, binhLuan, boQua: false, lyDo, loiCau };

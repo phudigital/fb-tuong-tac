@@ -78,57 +78,101 @@ export async function gheNhieu(phien, ds) {
   }
 }
 
-/** Ghé một người. Trả 'ghe' | 'bo-qua' | 'loi'. BI_CHAN / SAI_DANH_TINH được ném lên phiên. */
+/** Link trang cá nhân hợp lệ để làm khoá người (không phải trang đăng nhập, nhóm, ảnh…). */
+const KHONG_PHAI_NGUOI = new Set(['profile.php', 'login', 'login.php', 'checkpoint', 'home.php', 'groups', 'photo', 'photo.php', 'watch', 'hashtag', 'story.php', 'permalink.php', 'reel', 'events', 'marketplace', 'pages', 'search']);
+export function laLinkNguoi(u) {
+  const m = String(u || '').match(/^https:\/\/www\.facebook\.com\/(profile\.php\?id=\d+|[A-Za-z0-9.]+)$/);
+  return Boolean(m) && !KHONG_PHAI_NGUOI.has(m[1].toLowerCase());
+}
+
+const CONG_CU = { luotBangTin, kiemBiChan, goiAI, thaCamXuc, binhLuan, ngu: nguNgauNhien };
+
+/** Ghé một người. Trả 'ghe' | 'bo-qua' | 'loi'. BI_CHAN / SAI_DANH_TINH được ném lên phiên.
+ *  Đã làm gì công khai (thả cảm xúc / bấm gửi bình luận) mà sau đó hỏng → vẫn ghi sổ ghé để không ghé lại người này.
+ *  Facebook đổi link (profile.php?id=… → link tên) → ghi cả hai khoá, và kiểm "đã ghé" theo link thật trước khi làm. */
 export async function gheMot(phien, nguoi) {
   const { cfg, trang, nguon, page, thu, so, tom } = phien;
+  const cc = { ...CONG_CU, ...(phien.cc || {}) };
   const link = chuanHoaNguoi(nguoi.link);
+  let khoaKhac = null;
+  let congKhai = false;
+  let b = null;
+  let cx = null;
+  let cauDaGui = null;
   const boQua = async (lyDo, { ghiNgoaiBoQua = true } = {}) => {
     phien.ghi(`bỏ qua ${nguoi.ten}: ${lyDo}`);
-    phien.ghiSo({ loai: 'bo_qua', laNguoi: true, khoa: link, tacGia: nguoi.ten, ghiChu: lyDo, tu: nguoi.tu });
+    phien.ghiSo({ loai: 'bo_qua', laNguoi: true, khoa: link, khoaKhac, tacGia: nguoi.ten, ghiChu: lyDo, tu: nguoi.tu });
     if (!thu && ghiNgoaiBoQua) await ghiNgoai(cfg, { loai: 'BOQUA', tenTrang: trang.ten, nguoi: nguoi.ten, profile: link, ghiChu: lyDo });
     return 'bo-qua';
   };
+  const ghiDaGhe = async (ghiChu = '') => {
+    phien.ghiSo({ loai: 'ghe', khoa: link, khoaKhac, tacGia: nguoi.ten, link: b?.link, camXuc: cx, noiDung: cauDaGui, tu: nguoi.tu, ...(ghiChu ? { ghiChu } : {}) });
+    if (thu) return;
+    tom.ghe++;
+    await ghiNgoai(cfg, { loai: 'GHE', tenTrang: trang.ten, nguoi: nguoi.ten, profile: link, camXuc: cx || '', bai: b?.link || '', noiDung: cauDaGui || '', ghiChu: `xay-kenh-facebook ${nguon.id}${ghiChu ? ` ${ghiChu}` : ''}` });
+  };
   try {
-    const tatCa = await luotBangTin(page, { url: link, cuon: ngauNhien(2, 4) });
-    const chan = await kiemBiChan(page);
+    const tatCa = await cc.luotBangTin(page, { url: link, cuon: ngauNhien(2, 4) });
+    const chan = await cc.kiemBiChan(page);
     if (chan) throw new Error(`BI_CHAN ${chan}`);
+    const that = chuanHoaNguoi(typeof page?.url === 'function' ? page.url() : '');
+    if (that && that !== link && laLinkNguoi(that)) {
+      khoaKhac = that;
+      if (daGhe(trang.ma, that, khongGheLai(trang), so)) return await boQua('đã ghé / bỏ qua người này dưới link khác', { ghiNgoaiBoQua: false });
+      if (!thu) {
+        let ng;
+        try {
+          ng = (await kiemNgoai(cfg, [that]))?.get(that);
+        } catch (e) {
+          tom.loi++;
+          phien.ghi(`không đọc được sổ ghé chung cho ${that} (${e.message}) — không ghé ${nguoi.ten}`);
+          return 'loi';
+        }
+        const ganDay = ng?.trangThai === 'da-ghe' && (!ng.luc || Date.now() - ng.luc < khongGheLai(trang) * 86400_000);
+        if (ng?.trangThai === 'bo-qua' || ganDay) return await boQua('sổ ghé chung: đã ghé / bỏ qua dưới link khác', { ghiNgoaiBoQua: false });
+      }
+    }
     const bai = tatCa
-      .filter((b) => !b.quangCao && b.coNutThich && !b.daThaCamXuc && (b.noiDung || b.coMedia))
-      .filter((b) => b.tuoiNgay == null || b.tuoiNgay <= TUOI_BAI_TOI_DA)
+      .filter((x) => !x.quangCao && x.coNutThich && !x.daThaCamXuc && (x.noiDung || x.coMedia))
+      .filter((x) => x.tuoiNgay == null || x.tuoiNgay <= TUOI_BAI_TOI_DA)
       .slice(0, 3);
     if (!bai.length) return await boQua(tatCa.length ? 'không có bài hợp để tương tác' : 'không đọc được bài (trang khoá / riêng tư)', { ghiNgoaiBoQua: false });
 
-    const ketQua = chuanHoaGhe(bocJSON(await goiAI(cfg.ai, taoPromptGhe(trang, nguon, nguoi, bai, cauGanDay(trang.ma, 8, so)))), bai);
+    const ketQua = chuanHoaGhe(bocJSON(await cc.goiAI(cfg.ai, taoPromptGhe(trang, nguon, nguoi, bai, cauGanDay(trang.ma, 8, so)))), bai);
     if (ketQua.boQua) return await boQua(ketQua.lyDo);
-    const b = bai.find((x) => x.id === ketQua.id);
+    b = bai.find((x) => x.id === ketQua.id);
     const khoa = khoaBai(b);
     const muonBL = Boolean(ketQua.binhLuan) && (thu || conTran(phien, 'binhLuan') > 0);
-    let cx = null;
     if (thu) {
-      phien.ghi(`${await thaCamXuc(page, b.id, ketQua.camXuc, { thu, khoa })} — ${nguoi.ten}`);
+      phien.ghi(`${await cc.thaCamXuc(page, b.id, ketQua.camXuc, { thu, khoa })} — ${nguoi.ten}`);
     } else if (conTran(phien, 'camXuc') > 0) {
-      await nguNgauNhien(2000, 5000);
-      cx = await thaCamXuc(page, b.id, ketQua.camXuc, { khoa });
+      await cc.ngu(2000, 5000);
+      cx = await cc.thaCamXuc(page, b.id, ketQua.camXuc, { khoa });
+      congKhai = true;
       phien.ghiSo({ loai: 'cam_xuc', ghe: true, khoa, tacGia: nguoi.ten, camXuc: cx, link: b.link, noiDungBai: (b.noiDung || '').slice(0, 200) });
       tom.camXuc++;
-      await nguNgauNhien(3000, 8000);
+      await cc.ngu(3000, 8000);
     }
     if (muonBL) {
-      await binhLuan(page, b.id, ketQua.binhLuan, trang.ten, { thu, khoa });
+      if (!thu) congKhai = true; // có thể đã bấm gửi dù sau đó báo lỗi
+      await cc.binhLuan(page, b.id, ketQua.binhLuan, trang.ten, { thu, khoa });
+      cauDaGui = ketQua.binhLuan;
       phien.ghiSo({ loai: 'binh_luan', ghe: true, khoa, tacGia: nguoi.ten, link: b.link, noiDung: ketQua.binhLuan, noiDungBai: (b.noiDung || '').slice(0, 200) });
       if (!thu) tom.binhLuan++;
     }
-    phien.ghiSo({ loai: 'ghe', khoa: link, tacGia: nguoi.ten, link: b.link, camXuc: cx, noiDung: muonBL ? ketQua.binhLuan : null, tu: nguoi.tu });
+    await ghiDaGhe();
     if (thu) {
       tom.duKien.push({ nguoi: nguoi.ten, link, bai: b.link, camXuc: ketQua.camXuc, binhLuan: ketQua.binhLuan });
       phien.ghi(`ghé ${nguoi.ten}: ${ketQua.camXuc}${ketQua.binhLuan ? `, "${ketQua.binhLuan}" (gõ thử rồi xoá)` : ''}`);
     } else {
-      tom.ghe++;
       phien.ghi(`ghé ${nguoi.ten}: ${cx || 'không thả (hết trần)'}${muonBL ? `, "${ketQua.binhLuan}"` : ''}`);
-      await ghiNgoai(cfg, { loai: 'GHE', tenTrang: trang.ten, nguoi: nguoi.ten, profile: link, camXuc: cx || '', bai: b.link || '', noiDung: muonBL ? ketQua.binhLuan : '', ghiChu: `xay-kenh-facebook ${nguon.id}` });
     }
     return 'ghe';
   } catch (e) {
+    if (congKhai) {
+      await ghiDaGhe(`dở dang: ${e.message.slice(0, 120)}`).catch(() => {});
+      phien.ghi(`ghé ${nguoi.ten} dở dang (${cx || 'chưa thả'}) — đã ghi sổ để không ghé lại`);
+    }
     if (/BI_CHAN|SAI_DANH_TINH/.test(e.message)) throw e;
     tom.loi++;
     phien.ghi(`lỗi khi ghé ${nguoi.ten}: ${e.message}`);

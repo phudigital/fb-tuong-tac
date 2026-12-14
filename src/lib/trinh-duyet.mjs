@@ -40,8 +40,9 @@ export async function diChuotToi(page, locator) {
   return true;
 }
 
+/** Gõ từng ký tự như người. Không bao giờ gõ xuống dòng / tab: trên Facebook Enter = đăng bình luận ngay. */
 export async function goChu(page, chu) {
-  for (const k of chu) {
+  for (const k of String(chu).replace(/[\r\n\t\u2028\u2029]/g, ' ')) {
     await page.keyboard.type(k, { delay: 0 });
     await ngu(ngauNhien(45, 170));
     if (Math.random() < 0.04) await ngu(ngauNhien(400, 1200)); // ngập ngừng như người thật

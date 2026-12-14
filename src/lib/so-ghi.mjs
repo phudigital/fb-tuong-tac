@@ -72,7 +72,7 @@ export function daGhe(trang, khoaNguoi, soNgay, dong = docSo(), now = new Date()
     (d) =>
       d.trang === trang &&
       (d.loai === 'ghe' || (d.loai === 'bo_qua' && d.laNguoi)) &&
-      d.khoa === khoa &&
+      (d.khoa === khoa || d.khoaKhac === khoa) &&
       new Date(d.ts).getTime() >= tu,
   );
 }

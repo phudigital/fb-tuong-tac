@@ -111,7 +111,10 @@ npm install
 npm test
 XKFB_DATA=./data node src/chay-mot-luot.mjs --thu fb-sooi   # chạy thử: lướt + AI chấm, không đăng gì
 XKFB_DATA=./data node src/chay-mot-luot.mjs --thu --nguon bai-minh fb-sooi   # chạy thử một nguồn
-XKFB_DATA=./data npm run mcp   # máy chủ MCP (stdio)
+XKFB_DATA=./data node src/mcp.mjs   # máy chủ MCP (stdio; đừng dùng `npm run mcp` vì npm in thêm dòng vào stdout)
+XKFB_DATA=./data node src/chay-nhip.mjs --thu --mot-luot          # bộ chạy nhịp: chạy thử một lượt
+XKFB_DATA=./data node src/chay-nhip.mjs --den 22:00 --moi-gio 5-10 --moi-dot 20 --nghi-dau 30 --nghi-tang 15
+#   ghé 5–10 người/giờ đến 22:00; cứ 20 người nghỉ 30 phút, mỗi lần nghỉ sau dài hơn 15 phút (thêm --nhom <url> để ghé người trong nhóm)
 node src/dieu-khien.mjs trang-thai | tam-dung <ma> 24 | bo-tam-dung <ma> | bat <ma> | tat <ma> | thu-ai
 bash macos/dong-goi.sh        # đóng gói → dist/Xay-Kenh-Facebook-<phiên bản>.zip
 bash macos/cai-dat.sh         # đóng gói + cài vào ~/Applications (chờ lượt đang chạy xong)

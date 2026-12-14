@@ -13,13 +13,13 @@ import { docSo, ghiSo, tamDung, dangTamDung, chuanHoaNguoi } from './lib/so-ghi.
 import { layNguon, hanMuc, khongGheLai } from './lib/nguon.mjs';
 import { dangChay, giuKhoa, nhaKhoa } from './lib/khoa-chay.mjs';
 import { moTrinhDuyet, kiemBiChan } from './lib/trinh-duyet.mjs';
-import { moBai, luotBangTin, khoaBai, thaCamXuc, binhLuan } from './lib/bang-tin.mjs';
+import { moBai, luotBangTin, khoaBai, thaCamXuc, binhLuan, docNhanOSoan } from './lib/bang-tin.mjs';
 import { kiemCau } from './lib/cham-bai.mjs';
 import { gheMot, chonNguoi } from './lib/ghe.mjs';
 import { kiemNgoai } from './lib/so-ghe-ngoai.mjs';
 import { nhanNhatKy } from './lib/phien.mjs';
 import { trangThai } from './dieu-khien.mjs';
-import { kiemQuyenMCP, nguonMCP, cauHinhChe, locNhatKy, locHoatDong } from './lib/mcp-cong-cu.mjs';
+import { kiemQuyenMCP, nguonMCP, cauHinhChe, locNhatKy, locHoatDong, tuChoiCamXucMCP } from './lib/mcp-cong-cu.mjs';
 import { taoViec, docViec } from './lib/viec.mjs';
 
 // stdout là kênh JSON-RPC: mọi console.log (ghi nhật ký) phải sang stderr.
@@ -300,7 +300,9 @@ may.registerTool(
       const b = await moBai(page, link);
       const khoa = khoaBai(b);
       if (!thu && so.some((d) => d.trang === ma && d.khoa === khoa && d.loai === 'cam_xuc')) return loi('Trang đã thả cảm xúc bài này rồi (theo sổ ghi)');
-      tien(`đã mở bài của ${b.tacGia}`);
+      tien(`đã mở bài của ${b.tacGia} — kiểm danh nghĩa Trang`);
+      const tuChoi = tuChoiCamXucMCP(await docNhanOSoan(page, b.id, { khoa }), trang.ten);
+      if (tuChoi) return loi(tuChoi);
       const kq = await thaCamXuc(page, b.id, cam_xuc, { thu, khoa });
       if (!thu && kq !== 'đã có') {
         ghiSo({ trang: ma, nguon: 'mcp', loai: 'cam_xuc', khoa, tacGia: b.tacGia, camXuc: kq, link: b.link, noiDungBai: (b.noiDung || '').slice(0, 200) });

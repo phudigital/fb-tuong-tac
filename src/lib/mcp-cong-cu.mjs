@@ -100,3 +100,10 @@ export function locHoatDong(so, { trang, nguon, loai, tuNgay, gioiHan = 100 } = 
     .reverse()
     .slice(0, Math.max(1, Math.min(500, gioiHan)));
 }
+
+/** MCP thả cảm xúc: chỉ khi ô bình luận của bài ghi "dưới tên <Trang>" (nhóm không cho Trang → Facebook dùng tên cá nhân). */
+export function tuChoiCamXucMCP(nhanOSoan, tenTrang) {
+  const ten = String(tenTrang || '').trim();
+  if (ten.length >= 2 && String(nhanOSoan || '').includes(ten)) return null;
+  return `Ô bình luận của bài không ghi "dưới tên ${ten}" (${String(nhanOSoan || 'không mở được ô').slice(0, 80)}) — có thể Trang chưa vào nhóm / bài không cho Trang tương tác; không thả cảm xúc để khỏi dùng nhầm danh tính.`;
+}
