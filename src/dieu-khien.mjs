@@ -6,12 +6,12 @@
 //   node src/dieu-khien.mjs thu-ai                gọi thử AI bằng khoá trong cấu hình
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { DATA, docCauHinh, layTrang, phutVN, doiPhut, ngayVN, ghiCauHinh } from './lib/chung.mjs';
 import { docSo, demHomNay, dangTamDung, tamDung, boTamDung } from './lib/so-ghi.mjs';
 import { dangChay } from './lib/khoa-chay.mjs';
 import { goiAI } from './lib/cham-bai.mjs';
-
-const [lenh, ma, thamSo] = process.argv.slice(2);
+import { dsNguon, tranNgay } from './lib/nguon.mjs';
 
 function mocKeTiep(lich, bay = phutVN()) {
   const ds = (lich || []).map((m) => [m, doiPhut(m)]).sort((a, b) => a[1] - b[1]);
@@ -20,7 +20,26 @@ function mocKeTiep(lich, bay = phutVN()) {
   return x ? `hôm nay ${x[0]}` : `mai ${ds[0][0]}`;
 }
 
-function trangThai() {
+const LOI_CANH_BAO = /^(TRANG_CHUA_VAO_NHOM|SO_NGOAI)/;
+
+/** Tình trạng một nguồn hôm nay (cho app). */
+function trangThaiNguon(t, n, so, loiHom) {
+  const dem = (loai) => demHomNay(t.ma, loai, so, new Date(), { nguon: n.id });
+  return {
+    id: n.id,
+    loai: n.loai,
+    ten: n.ten || n.id,
+    bat: n.bat !== false,
+    ...(n.loai === 'nhom' ? { cheDo: n.cheDo } : {}),
+    lich: n.lich || [],
+    keTiep: t.bat && n.bat !== false ? mocKeTiep(n.lich) : null,
+    homNay: { camXuc: dem('cam_xuc'), binhLuan: dem('binh_luan'), ghe: dem('ghe') },
+    toiDa: { ...(n.moiNgay || {}) },
+    canhBao: loiHom.filter((x) => (x.nguon ?? 'bang-tin') === n.id && LOI_CANH_BAO.test(x.ghiChu || '')).at(-1)?.ghiChu ?? null,
+  };
+}
+
+export function trangThai() {
   const cfg = docCauHinh();
   const so = docSo();
   const hom = ngayVN();
@@ -29,6 +48,9 @@ function trangThai() {
     gioHoatDong: `${cfg.gioHoatDong?.batDau ?? '06:30'}–${cfg.gioHoatDong?.ketThuc ?? '22:00'}`,
     trang: cfg.trang.map((t) => {
       const loiHom = so.filter((x) => x.trang === t.ma && x.loai === 'loi' && ngayVN(new Date(x.ts)) === hom);
+      const nguon = dsNguon(t);
+      const tran = tranNgay(t);
+      const lichGop = [...new Set(nguon.filter((n) => n.bat !== false).flatMap((n) => n.lich || []))].sort();
       return {
         ma: t.ma,
         ten: t.ten,
@@ -39,8 +61,14 @@ function trangThai() {
         binhLuanToiDa: t.moiNgay?.binhLuan ?? 8,
         loi: loiHom.length,
         loiCuoi: loiHom.at(-1)?.ghiChu ?? null,
-        lich: t.lich || [],
-        keTiep: t.bat ? mocKeTiep(t.lich) : null,
+        lich: lichGop,
+        keTiep: t.bat ? mocKeTiep(lichGop) : null,
+        tranNgay: {
+          binhLuan: [demHomNay(t.ma, 'binh_luan', so), tran.binhLuan],
+          camXuc: [demHomNay(t.ma, 'cam_xuc', so), tran.camXuc],
+          ghe: [demHomNay(t.ma, 'ghe', so), tran.ghe],
+        },
+        nguon: nguon.map((n) => trangThaiNguon(t, n, so, loiHom)),
         tamDung: dangTamDung(t.ma),
         dangChay: dangChay(t.ma),
         coHoSo: fs.existsSync(path.join(DATA, 'ho-so', t.ma, 'Default', 'Cookies')),
@@ -55,36 +83,40 @@ function trangThai() {
   };
 }
 
-switch (lenh) {
-  case 'trang-thai':
-    console.log(JSON.stringify(trangThai()));
-    break;
-  case 'tam-dung':
-    layTrang(docCauHinh(), ma);
-    tamDung(ma, Number(thamSo) || 24, 'tạm dừng tay từ app');
-    console.log(`Đã tạm dừng ${ma} ${Number(thamSo) || 24} giờ`);
-    break;
-  case 'bo-tam-dung':
-    boTamDung(ma);
-    console.log(`Đã bỏ tạm dừng ${ma}`);
-    break;
-  case 'bat':
-  case 'tat':
-    ghiCauHinh((cfg) => (layTrang(cfg, ma).bat = lenh === 'bat'));
-    console.log(`${ma}: ${lenh === 'bat' ? 'đã bật' : 'đã tắt'} trong lịch`);
-    break;
-  case 'thu-ai': {
-    const t0 = Date.now();
-    try {
-      const tl = await goiAI(docCauHinh().ai, 'Trả lời đúng một chữ: OK');
-      console.log(`AI trả lời sau ${((Date.now() - t0) / 1000).toFixed(1)} giây: ${String(tl).trim().slice(0, 80)}`);
-    } catch (e) {
-      console.error(`AI lỗi: ${e.message}`);
-      process.exit(1);
+// Chỉ chạy lệnh khi là tệp chính (test nạp trangThai mà không chạy CLI).
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [lenh, ma, thamSo] = process.argv.slice(2);
+  switch (lenh) {
+    case 'trang-thai':
+      console.log(JSON.stringify(trangThai()));
+      break;
+    case 'tam-dung':
+      layTrang(docCauHinh(), ma);
+      tamDung(ma, Number(thamSo) || 24, 'tạm dừng tay từ app');
+      console.log(`Đã tạm dừng ${ma} ${Number(thamSo) || 24} giờ`);
+      break;
+    case 'bo-tam-dung':
+      boTamDung(ma);
+      console.log(`Đã bỏ tạm dừng ${ma}`);
+      break;
+    case 'bat':
+    case 'tat':
+      ghiCauHinh((cfg) => (layTrang(cfg, ma).bat = lenh === 'bat'));
+      console.log(`${ma}: ${lenh === 'bat' ? 'đã bật' : 'đã tắt'} trong lịch`);
+      break;
+    case 'thu-ai': {
+      const t0 = Date.now();
+      try {
+        const tl = await goiAI(docCauHinh().ai, 'Trả lời đúng một chữ: OK');
+        console.log(`AI trả lời sau ${((Date.now() - t0) / 1000).toFixed(1)} giây: ${String(tl).trim().slice(0, 80)}`);
+      } catch (e) {
+        console.error(`AI lỗi: ${e.message}`);
+        process.exit(1);
+      }
+      break;
     }
-    break;
+    default:
+      console.error('Lệnh: trang-thai | tam-dung <ma> <giờ> | bo-tam-dung <ma> | bat <ma> | tat <ma> | thu-ai');
+      process.exit(1);
   }
-  default:
-    console.error('Lệnh: trang-thai | tam-dung <ma> <giờ> | bo-tam-dung <ma> | bat <ma> | tat <ma> | thu-ai');
-    process.exit(1);
 }
