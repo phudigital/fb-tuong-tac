@@ -128,3 +128,15 @@ export function hanMuc(trang, nguon, dong = docSo(), now = new Date()) {
   }
   return ra;
 }
+
+/** Nguồn còn việc để làm với hạn mức này không (để khỏi mở Chrome vô ích). */
+export function conViec(nguon, han) {
+  if (nguon.loai === 'bang-tin') return han.camXuc > 0;
+  if (nguon.loai === 'bai-minh') return han.ghe > 0;
+  if (nguon.loai === 'nhom') {
+    const tuongTac = nguon.cheDo !== 'ghe' && han.camXuc > 0;
+    const ghe = nguon.cheDo !== 'tuong-tac' && han.ghe > 0;
+    return tuongTac || ghe;
+  }
+  return false;
+}

@@ -1,0 +1,82 @@
+// Nguồn "bảng tin": lướt bảng tin của Trang → AI chấm → thả cảm xúc + bình luận trong hạn mức (hành vi 0.2.0).
+import fs from 'node:fs';
+import path from 'node:path';
+import { ngauNhien, nguNgauNhien, DATA, ngayVN, ghi } from '../lib/chung.mjs';
+import { cuonChuot } from '../lib/trinh-duyet.mjs';
+import { luotBangTin, locBai, khoaBai, thaCamXuc, binhLuan, veDauBangTin } from '../lib/bang-tin.mjs';
+import { chamBai } from '../lib/cham-bai.mjs';
+import { daXuLy, cauGanDay } from '../lib/so-ghi.mjs';
+
+/** Tương tác với danh sách bài đang hiện trên trang (bảng tin hoặc nhóm). Dùng chung cho nguồn nhóm. */
+export async function tuongTacBai(phien, tatCa, { ngCanh, diemToiThieu = 6, diemBinhLuan = 0, nhanDem = 'bảng tin' } = {}) {
+  const { cfg, trang, page, thu, so, han, tom } = phien;
+  const ma = trang.ma;
+  const ungVien = locBai(tatCa, (k) => daXuLy(ma, k, so));
+  phien.ghi(`${nhanDem}: ${tatCa.length} bài, ${ungVien.length} bài hợp lệ để chấm`);
+  if (!ungVien.length) return;
+
+  const cham = await chamBai(cfg.ai, trang, ungVien.slice(0, 20), cauGanDay(ma, 8, so), ngCanh);
+  const theoId = new Map(ungVien.map((b) => [b.id, b]));
+  const chon = cham.filter((c) => c.nen && c.diem >= diemToiThieu).sort((a, b) => b.diem - a.diem);
+  phien.ghi(`AI chọn ${chon.length}/${cham.length} bài`);
+  if (thu) luuBanThu(phien, cham, theoId);
+
+  // Bài không chọn → ghi bỏ qua để lượt sau không chấm lại
+  for (const c of cham.filter((c) => !chon.includes(c))) {
+    const b = theoId.get(c.id);
+    phien.ghiSo({ loai: 'bo_qua', khoa: khoaBai(b), tacGia: b.tacGia, ghiChu: c.lyDo });
+  }
+
+  // Chọn theo điểm (giới hạn cảm xúc / bình luận còn lại), rồi làm theo thứ tự trên trang:
+  // về đầu trang và cuộn dần xuống, vì Facebook gỡ bài ở xa khỏi trang.
+  const lam = chon.slice(0, thu ? 4 : Math.max(0, han.camXuc));
+  const duocBL = new Set(
+    lam.filter((c) => c.binhLuan && c.diem >= diemBinhLuan).slice(0, thu ? 99 : Math.max(0, han.binhLuan)).map((c) => c.id),
+  );
+  lam.sort((x, y) => theoId.get(x.id).thuTu - theoId.get(y.id).thuTu);
+  if (lam.length) await veDauBangTin(page);
+  for (const c of lam) {
+    const b = theoId.get(c.id);
+    const khoa = khoaBai(b);
+    const muonBL = duocBL.has(c.id);
+    try {
+      if (thu) {
+        phien.ghi(`${await thaCamXuc(page, c.id, c.camXuc, { thu, khoa })} — ${b.tacGia}`);
+      } else {
+        await cuonChuot(page, ngauNhien(1, 3)); // lướt qua lại một chút trước khi dừng ở bài
+        const cx = await thaCamXuc(page, c.id, c.camXuc, { khoa });
+        phien.ghiSo({ loai: 'cam_xuc', khoa, tacGia: b.tacGia, camXuc: cx, link: b.link, noiDungBai: b.noiDung.slice(0, 200) });
+        tom.camXuc++;
+        phien.ghi(`${cx} — ${b.tacGia}: ${b.noiDung.slice(0, 60).replace(/\n/g, ' ')}`);
+        await nguNgauNhien(3000, 8000);
+      }
+      if (muonBL) {
+        await binhLuan(page, c.id, c.binhLuan, trang.ten, { thu, khoa });
+        phien.ghiSo({ loai: 'binh_luan', khoa, tacGia: b.tacGia, link: b.link, noiDung: c.binhLuan, noiDungBai: b.noiDung.slice(0, 200) });
+        if (!thu) tom.binhLuan++;
+        phien.ghi(`bình luận ${b.tacGia}: "${c.binhLuan}"${thu ? ' (gõ thử rồi xoá)' : ''}`);
+      }
+      if (thu) tom.duKien.push({ tacGia: b.tacGia, link: b.link, camXuc: c.camXuc, binhLuan: muonBL ? c.binhLuan : null });
+    } catch (e) {
+      if (/BI_CHAN|SAI_DANH_TINH/.test(e.message)) throw e;
+      tom.loi++;
+      phien.ghi(`lỗi ở bài ${b.tacGia}: ${e.message}`);
+      phien.ghiSo({ loai: 'loi', khoa, tacGia: b.tacGia, ghiChu: e.message.slice(0, 200) });
+    }
+    // nghỉ giữa hai bài như người đọc tiếp
+    if (thu) await nguNgauNhien(3000, 6000);
+    else await nguNgauNhien(muonBL ? 40_000 : 8_000, muonBL ? 110_000 : 25_000);
+  }
+}
+
+export async function chay(phien) {
+  const tatCa = await luotBangTin(phien.page, { cuon: phien.nguon.moiLuot?.cuon ?? 10 });
+  await tuongTacBai(phien, tatCa);
+}
+
+function luuBanThu(phien, cham, theoId) {
+  const p = path.join(DATA, 'thu', `${ngayVN()}-${phien.trang.ma}-${phien.nguon.id}-${Date.now()}.json`);
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, JSON.stringify(cham.map((c) => ({ ...c, bai: theoId.get(c.id) })), null, 2));
+  phien.ghi(`kết quả chấm lưu ở ${p}`);
+}

@@ -85,8 +85,8 @@ export function khoaBai(b) {
   return `${b.tacGia}|${(b.noiDung || '').replace(/\s+/g, ' ').slice(0, 120)}`;
 }
 
-export async function luotBangTin(page, { cuon = 10 } = {}) {
-  await page.goto('https://www.facebook.com/', { waitUntil: 'domcontentloaded' });
+export async function luotBangTin(page, { cuon = 10, url = 'https://www.facebook.com/' } = {}) {
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
   await nguNgauNhien(3000, 6000);
   const chan = await kiemBiChan(page);
   if (chan) throw new Error(`BI_CHAN ${chan}`);
