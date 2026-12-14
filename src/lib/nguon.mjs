@@ -1,0 +1,104 @@
+// Nguồn tương tác của một Trang: bảng tin, nhóm, người bình luận bài của Trang.
+// Đọc cấu hình, điền mặc định an toàn, kiểm hợp lệ, tính hạn mức ba tầng.
+
+export const LOAI_NGUON = ['bang-tin', 'nhom', 'bai-minh'];
+export const CHE_DO_NHOM = ['tuong-tac', 'ghe', 'ca-hai'];
+
+const MAC_DINH_TRAN = { binhLuan: 15, camXuc: 40, ghe: 10 };
+const MAC_DINH = {
+  'bang-tin': () => ({
+    moiLuot: { cuon: 10, binhLuan: 3, camXuc: 6 },
+    moiNgay: { binhLuan: 8, camXuc: 20 },
+  }),
+  nhom: () => ({
+    ten: '', cheDo: 'tuong-tac', sapXep: 'moi',
+    moiLuot: { cuon: 8, binhLuan: 2, camXuc: 5, ghe: 2 },
+    moiNgay: { binhLuan: 4, camXuc: 10, ghe: 4 },
+    diemToiThieu: 6, diemBinhLuan: 8,
+    chuDeUuTien: [], giongVan: '', tuNe: [],
+    baiToiDaNgay: 3,
+    gheTuBai: { soBai: 4, nguoiMoiBai: 5 },
+  }),
+  'bai-minh': () => ({
+    soBai: 10,
+    moiLuot: { ghe: 4 }, moiNgay: { ghe: 8 },
+    chiNguoiTrongNgay: 7,
+  }),
+};
+
+const laObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+
+function dien(macDinh, giaTri) {
+  const ra = { ...macDinh };
+  for (const [k, v] of Object.entries(giaTri || {})) {
+    if (v === undefined || v === null) continue;
+    ra[k] = laObj(macDinh[k]) && laObj(v) ? { ...macDinh[k], ...v } : v;
+  }
+  return ra;
+}
+
+export function tranNgay(trang) {
+  return { ...MAC_DINH_TRAN, ...(trang?.tranNgay || {}) };
+}
+
+export function khongGheLai(trang) {
+  const n = Number(trang?.khongGheLaiTrongNgay);
+  return Number.isFinite(n) && n >= 0 ? n : 14;
+}
+
+export function dsNguon(trang) {
+  if (!Array.isArray(trang?.nguon)) {
+    return [dien({ id: 'bang-tin', loai: 'bang-tin', bat: true, lich: [], ...MAC_DINH['bang-tin']() }, {
+      lich: trang?.lich, moiLuot: trang?.moiLuot, moiNgay: trang?.moiNgay,
+    })];
+  }
+  return trang.nguon.map((n) => {
+    const md = MAC_DINH[n?.loai] ? MAC_DINH[n.loai]() : {};
+    return dien({ bat: true, lich: [], ...md }, n);
+  });
+}
+
+export function layNguon(trang, id) {
+  const n = dsNguon(trang).find((x) => x.id === id);
+  if (!n) throw new Error(`Không có nguồn "${id}" trong Trang ${trang?.ma ?? ''}`.trim());
+  return n;
+}
+
+export function idNhom(url) {
+  const m = String(url || '').match(/^https?:\/\/(?:www\.|m\.|web\.)?facebook\.com\/groups\/([A-Za-z0-9._-]+)/i);
+  return m ? m[1] : null;
+}
+
+const MOC = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function kiemTrang(trang) {
+  const loi = [];
+  const canhBao = [];
+  const ds = dsNguon(trang);
+  const daCo = new Set();
+  for (const n of ds) {
+    const ten = `Nguồn "${n.id}"`;
+    if (typeof n.id !== 'string' || !/^[a-z0-9-]+$/.test(n.id)) loi.push(`${ten}: id chỉ gồm chữ thường không dấu, số, gạch nối.`);
+    if (daCo.has(n.id)) loi.push(`${ten}: id bị trùng.`);
+    daCo.add(n.id);
+    if (!LOAI_NGUON.includes(n.loai)) loi.push(`${ten}: loại "${n.loai}" không hỗ trợ.`);
+    if (n.loai === 'nhom') {
+      if (!idNhom(n.url)) loi.push(`${ten}: link nhóm phải dạng https://www.facebook.com/groups/<số hoặc tên>.`);
+      if (!CHE_DO_NHOM.includes(n.cheDo)) loi.push(`${ten}: chế độ "${n.cheDo}" không hỗ trợ.`);
+    }
+    for (const m of n.lich || []) if (!MOC.test(m)) loi.push(`${ten}: mốc giờ "${m}" phải dạng HH:MM.`);
+    for (const nhom of ['moiLuot', 'moiNgay']) {
+      for (const [k, v] of Object.entries(n[nhom] || {})) {
+        if (!(Number.isFinite(v) && v >= 0)) loi.push(`${ten}: ${nhom}.${k} phải là số ≥ 0.`);
+      }
+    }
+  }
+  const tran = tranNgay(trang);
+  for (const [k, v] of Object.entries(tran)) {
+    if (!(Number.isFinite(v) && v >= 0)) loi.push(`Trần mỗi ngày ${k} phải là số ≥ 0.`);
+  }
+  const tongBL = ds.filter((n) => n.bat !== false).reduce((s, n) => s + (n.moiNgay?.binhLuan || 0), 0);
+  if (tongBL > tran.binhLuan) canhBao.push(`Tổng bình luận/ngày của các nguồn (${tongBL}) lớn hơn trần của Trang (${tran.binhLuan}); trần sẽ chặn trước.`);
+  if (tran.binhLuan > 20) canhBao.push(`Trần ${tran.binhLuan} bình luận/ngày khá cao; nên giữ ≤ 20 để Trang an toàn.`);
+  return { loi, canhBao };
+}
