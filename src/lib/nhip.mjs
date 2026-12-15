@@ -53,7 +53,8 @@ export function trangNhip(goc, { tran = {}, nhom = [] } = {}) {
       ds.push(n);
     }
   };
-  them({ id: 'bai-minh', loai: 'bai-minh', bat: true });
+  // bai-minh đọc bài trên Fanpage nên cần trang.url; Trang chưa có link thì không tự thêm (nguồn đã cấu hình sẵn vẫn giữ).
+  if (goc.url || ds.some((x) => x.id === 'bai-minh')) them({ id: 'bai-minh', loai: 'bai-minh', bat: true });
   for (const url of nhom) {
     const id = idNhom(url);
     if (id) them({ id: `nhom-${id.toLowerCase().replace(/[^a-z0-9-]/g, '-')}`, loai: 'nhom', bat: true, url, cheDo: 'ghe' });

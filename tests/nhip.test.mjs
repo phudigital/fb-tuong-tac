@@ -41,9 +41,9 @@ test('chonViec: xoay vòng, bỏ việc đang nguội', () => {
 });
 
 test('trangNhip: thêm nguồn ghé trong bộ nhớ, nâng trần hôm nay, không đổi cấu hình gốc', () => {
-  const goc = { ma: 'fb-a', ten: 'A', lich: ['08:00'], tranNgay: { binhLuan: 15 } };
+  const goc = { ma: 'fb-a', ten: 'A', url: 'https://www.facebook.com/a', lich: ['08:00'], tranNgay: { binhLuan: 15 } };
   const t = trangNhip(goc, { tran: { ghe: 50, binhLuan: 60 }, nhom: ['https://www.facebook.com/groups/123'] });
-  assert.deepEqual(goc, { ma: 'fb-a', ten: 'A', lich: ['08:00'], tranNgay: { binhLuan: 15 } });
+  assert.deepEqual(goc, { ma: 'fb-a', ten: 'A', url: 'https://www.facebook.com/a', lich: ['08:00'], tranNgay: { binhLuan: 15 } });
   assert.deepEqual(t.tranNgay, { binhLuan: 60, ghe: 50 });
   const ids = t.nguon.map((n) => n.id);
   assert.deepEqual(ids, ['bang-tin', 'bai-minh', 'nhom-123']);
@@ -78,4 +78,11 @@ test('docThamSo: mặc định và đọc cờ', () => {
   assert.equal(a.motLuot, true);
   assert.throws(() => docThamSo(['--den', '25:00']), /HH:MM/);
   assert.throws(() => docThamSo(['--moi-gio', '10-5']), /moi-gio/);
+});
+
+test('trangNhip: Trang chưa có link Fanpage (url) thì không tự thêm nguồn bai-minh (nguồn này cần link)', () => {
+  const t = trangNhip({ ma: 'fb-b', ten: 'B', nguon: [{ id: 'bang-tin', loai: 'bang-tin', bat: true }] }, { tran: { ghe: 50 } });
+  assert.equal(t.nguon.some((n) => n.loai === 'bai-minh'), false);
+  const coLink = trangNhip({ ma: 'fb-b', ten: 'B', url: 'https://www.facebook.com/b', nguon: [] }, { tran: { ghe: 50 } });
+  assert.equal(coLink.nguon.some((n) => n.loai === 'bai-minh'), true);
 });
