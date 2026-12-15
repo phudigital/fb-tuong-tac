@@ -26,6 +26,9 @@ test('taoPrompt tương tác chéo: nhắm bài kêu gọi giao lưu, được m
   assert.match(p, /không số điện thoại/);
   assert.match(p, /không hashtag/);
   assert.match(p, /không nói đã (theo dõi|follow)/i);
+  assert.match(p, /không nhắc tên Trang/);
+  assert.match(p, /mỗi câu một cách mời khác nhau/);
+  assert.doesNotMatch(p, /ghé Trang mình chơi, mình tương tác lại nha/);
 });
 
 test('taoPrompt thường: giữ nguyên quy tắc không mời ghé trang, không có phần tương tác chéo', () => {
