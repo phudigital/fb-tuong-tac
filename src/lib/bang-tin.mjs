@@ -265,9 +265,10 @@ export async function thaCamXuc(page, id, camXuc = 'Thích', { thu = false, khoa
 }
 
 /** Tìm ô soạn bình luận đang mở (trong hộp thoại hoặc ngay trong bài) có ghi "dưới tên …". */
-async function timOSoan(page, bai) {
+async function timOSoan(page, bai, { chiHopThoai = false } = {}) {
   const loc = '[contenteditable="true"][role="textbox"]';
-  for (const vung of [page.locator('[role="dialog"]').last(), bai]) {
+  const hopThoai = page.locator('[role="dialog"]').last();
+  for (const vung of chiHopThoai ? [hopThoai] : [hopThoai, bai]) {
     const o = vung.locator(loc);
     const n = await o.count().catch(() => 0);
     for (let i = n - 1; i >= 0; i--) {
@@ -279,6 +280,19 @@ async function timOSoan(page, bai) {
     }
   }
   return null;
+}
+
+/** Chờ ô soạn bình luận hiện sau khi bấm nút Bình luận (hộp thoại bài trên trang cá nhân có khi tải chậm).
+ *  Nếu đã mở thêm hộp thoại (so với hopThoaiTruoc) thì chỉ tìm trong hộp thoại đó — ô của bài nằm phía sau
+ *  bị hộp thoại che, bấm vào sẽ treo. Hết `lau` ms vẫn không thấy → null. */
+export async function choOSoan(page, bai, hopThoaiTruoc = 0, { lau = 10000, buoc = 500, ngu: cho = ngu, gio = Date.now } = {}) {
+  const het = gio() + lau;
+  for (;;) {
+    const moi = (await page.locator('[role="dialog"]').count().catch(() => 0)) > hopThoaiTruoc;
+    const s = await timOSoan(page, bai, { chiHopThoai: moi });
+    if (s || gio() >= het) return s;
+    await cho(buoc);
+  }
 }
 
 /** Mở ô bình luận của bài để đọc nhãn "Bình luận dưới tên …", rồi đóng (Escape). Không gõ chữ nào.
@@ -293,7 +307,7 @@ export async function docNhanOSoan(page, id, { khoa } = {}) {
   await nguNgauNhien(500, 1200);
   await nutBL.click();
   await nguNgauNhien(2000, 3500);
-  const s = await timOSoan(page, bai);
+  const s = await choOSoan(page, bai, hopThoaiTruoc);
   await page.keyboard.press('Escape');
   await ngu(ngauNhien(800, 1500));
   if ((await page.locator('[role="dialog"]').count()) > hopThoaiTruoc) {
@@ -309,12 +323,13 @@ export async function binhLuan(page, id, cau, tenTrang, { thu = false, khoa } = 
   if (!bai) throw new Error('bài không còn trên bảng tin');
   const nutBL = bai.locator('[role="button"][aria-label^="Bình luận về bài viết"], [data-ad-rendering-role="comment_button"]').first();
   if ((await nutBL.count()) === 0) throw new Error('không thấy nút Bình luận');
+  const hopThoaiTruoc = await page.locator('[role="dialog"]').count();
   await diChuotToi(page, nutBL);
   await nguNgauNhien(500, 1400);
   await nutBL.click();
   await nguNgauNhien(2000, 3500);
 
-  const s = await timOSoan(page, bai);
+  const s = await choOSoan(page, bai, hopThoaiTruoc);
   if (!s) throw new Error('không mở được ô bình luận');
   if (!s.nhan.includes(tenTrang)) {
     await page.keyboard.press('Escape');
