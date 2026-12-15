@@ -29,10 +29,12 @@ export function choSauLuot(k, mucGio, msDaChay) {
   return Math.max(60_000, Math.round((k * 3_600_000) / mucGio) - msDaChay);
 }
 
-/** Việc kế tiếp theo vòng (sau `chiSo`), bỏ việc đang nguội (`nguoi[khoa]` > now). Hết việc → null. */
-export function chonViec(ds, { chiSo = -1, nguoi = {} }, now) {
+/** Việc kế tiếp theo vòng (sau `chiSo`), bỏ việc đang nguội (`nguoi[khoa]` > now) và việc của Trang đang bận
+ *  (`ban`: tập mã Trang đang có lượt khác giữ khoá). Hết việc → null. */
+export function chonViec(ds, { chiSo = -1, nguoi = {} }, now, ban = new Set()) {
   for (let i = 1; i <= ds.length; i++) {
     const j = (chiSo + i) % ds.length;
+    if (ban.has(ds[j].split('|')[0])) continue;
     if (!((nguoi[ds[j]] || 0) > now)) return { khoa: ds[j], chiSo: j };
   }
   return null;

@@ -97,3 +97,12 @@ test('sauLuotNhip: Trang chưa vào nhóm thì bỏ nguồn cả ngày, không t
   assert.deepEqual(sauLuotNhip({ boQua: 'Trang đang tạm dừng', ghe: 0, loi: 0 }, 0), { phut: 60, loiLienTiep: 0 });
   assert.deepEqual(sauLuotNhip({ boQua: 'ngoài giờ', ghe: 0, loi: 0 }, 0), { phut: 30, loiLienTiep: 0 });
 });
+
+test('chonViec: bỏ qua mọi việc của Trang đang có lượt khác chạy (khoá), sang Trang khác ngay', () => {
+  const ds = ['a|nhom-1', 'a|nhom-2', 'a|nhom-3', 'b|bai-minh'];
+  const now = 1_000_000;
+  const ban = new Set(['a']);
+  assert.deepEqual(chonViec(ds, { chiSo: -1, nguoi: {} }, now, ban), { khoa: 'b|bai-minh', chiSo: 3 });
+  assert.equal(chonViec(['a|nhom-1', 'a|nhom-2'], { chiSo: -1, nguoi: {} }, now, ban), null, 'chỉ còn Trang bận → null');
+  assert.deepEqual(chonViec(ds, { chiSo: -1, nguoi: {} }, now), { khoa: 'a|nhom-1', chiSo: 0 }, 'không truyền ban → như cũ');
+});
