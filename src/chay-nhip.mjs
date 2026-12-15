@@ -10,7 +10,7 @@ import { DATA, docCauHinh, layTrang, ghi, ngu, ngayVN, phutVN, trongGioHoatDong,
 import { layNguon } from './lib/nguon.mjs';
 import { chayNguon } from './lib/phien.mjs';
 import { dangChay } from './lib/khoa-chay.mjs';
-import { docThamSo, trangNhip, phutNghi, lanNghiDenHan, soNguoiLuot, choSauLuot, chonViec, sauLuotNhip } from './lib/nhip.mjs';
+import { docThamSo, trangNhip, phutNghi, lanNghiDenHan, soNguoiLuot, choSauLuot, chonViec, sauLuotNhip, viecCanNguoi } from './lib/nhip.mjs';
 
 const ts = docThamSo(process.argv.slice(2));
 const TAG = `[nhip]${ts.thu ? '[thử]' : ''}`;
@@ -147,7 +147,7 @@ while (Date.now() < DEN && ngayVN() === NGAY) {
   }
   const dt = Date.now() - t0;
   const sau = sauLuotNhip(tom, st.loiLienTiep);
-  if (sau.phut) nguoi(sau.phut);
+  if (sau.phut) for (const x of viecCanNguoi(viec, chon.khoa, tom)) st.nguoi[x] = Date.now() + sau.phut * PHUT;
   st.loiLienTiep = sau.loiLienTiep;
   st.tong += tom.ghe;
   g.da += tom.ghe;

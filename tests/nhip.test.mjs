@@ -106,3 +106,12 @@ test('chonViec: bỏ qua mọi việc của Trang đang có lượt khác chạy
   assert.equal(chonViec(['a|nhom-1', 'a|nhom-2'], { chiSo: -1, nguoi: {} }, now, ban), null, 'chỉ còn Trang bận → null');
   assert.deepEqual(chonViec(ds, { chiSo: -1, nguoi: {} }, now), { khoa: 'a|nhom-1', chiSo: 0 }, 'không truyền ban → như cũ');
 });
+
+test('viecCanNguoi: Trang đủ hạn mức / tạm dừng thì nguội mọi việc của Trang đó; lý do khác chỉ nguội việc vừa chạy', async () => {
+  const { viecCanNguoi } = await import('../src/lib/nhip.mjs');
+  const ds = ['a|bai-minh', 'a|nhom-1', 'b|nhom-1', 'a|nhom-2'];
+  assert.deepEqual(viecCanNguoi(ds, 'a|nhom-1', { boQua: 'đã đủ hạn mức hôm nay' }), ['a|bai-minh', 'a|nhom-1', 'a|nhom-2']);
+  assert.deepEqual(viecCanNguoi(ds, 'a|nhom-1', { boQua: 'Trang đang tạm dừng tới 20:00' }), ['a|bai-minh', 'a|nhom-1', 'a|nhom-2']);
+  assert.deepEqual(viecCanNguoi(ds, 'a|nhom-1', { boQua: 'Trang đang có lượt khác' }), ['a|nhom-1']);
+  assert.deepEqual(viecCanNguoi(ds, 'b|nhom-1', { ghe: 0, loi: 0 }), ['b|nhom-1']);
+});

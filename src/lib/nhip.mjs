@@ -108,6 +108,14 @@ export function docThamSo(a) {
   return ra;
 }
 
+/** Việc nào phải nguội sau lượt: Trang đủ hạn mức hôm nay / đang tạm dừng thì mọi việc của Trang đó
+ *  (khỏi đốt từng lượt một cho từng nguồn), còn lại chỉ việc vừa chạy. */
+export function viecCanNguoi(ds, khoa, tom) {
+  if (!/hạn mức|tạm dừng/.test(tom?.boQua || '')) return [khoa];
+  const ma = khoa.split('|')[0];
+  return ds.filter((x) => x.split('|')[0] === ma);
+}
+
 /** Sau một lượt ghé: nguồn nghỉ bao nhiêu phút, và số lỗi liên tiếp mới. Trang chưa vào nhóm thì bỏ nguồn cả ngày, không tính lỗi. */
 export function sauLuotNhip(tom, loiLienTiep) {
   let phut = 0;
