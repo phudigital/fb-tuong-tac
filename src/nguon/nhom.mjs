@@ -72,6 +72,7 @@ export async function chay(phien) {
   if (danhGiaVaoNhom({ coNutThamGia: dau.coNutThamGia, nhanOSoan, tenTrang: trang.ten }) !== 'ok') {
     const lyDo = dau.coNutThamGia ? 'còn nút "Tham gia nhóm"' : `ô bình luận ghi "${nhanOSoan.slice(0, 80) || '(không mở được)'}"`;
     phien.tom.loi++;
+    phien.tom.chuaVaoNhom = true;
     phien.ghi(`TRANG_CHUA_VAO_NHOM ${tenNhom}: ${lyDo} — bỏ nguồn này, không gõ chữ nào`);
     phien.ghiSo({ loai: 'loi', khoa: `nhom:${id}`, ghiChu: `TRANG_CHUA_VAO_NHOM ${lyDo}`.slice(0, 200) });
     return;
@@ -103,7 +104,8 @@ export async function chay(phien) {
     await tuongTacBai(phien, locBaiNhom(tatCa, nguon), {
       ngCanh: {
         tenNhom, chuDe: nguon.chuDeUuTien, giongVan: nguon.giongVan,
-        chiBinhLuan: Boolean(nguon.chiBinhLuan), kichBan: nguon.kichBan || [], quyTac: nguon.quyTac || '',
+        chiBinhLuan: Boolean(nguon.chiBinhLuan), tuongTacCheo: Boolean(nguon.tuongTacCheo),
+        kichBan: nguon.kichBan || [], quyTac: nguon.quyTac || '',
       },
       diemToiThieu: nguon.diemToiThieu ?? 6,
       diemBinhLuan: nguon.diemBinhLuan ?? 8,

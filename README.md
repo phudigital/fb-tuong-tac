@@ -41,7 +41,7 @@ Mỗi Trang có danh sách **nguồn** (Cấu hình → Trang → Nguồn), mỗ
 | Loại | Làm gì |
 |---|---|
 | `bang-tin` | Lướt bảng tin của Trang, thả cảm xúc + bình luận bài đáng tương tác (như bản 0.2). |
-| `nhom` | Vào một nhóm (Trang phải là thành viên). `cheDo`: `tuong-tac` (bình luận ngay trong nhóm), `ghe` (ghé trang những người bình luận trong nhóm), `ca-hai`. Chỉnh sâu: `sapXep`, `diemToiThieu`, `diemBinhLuan`, `chuDeUuTien`, `giongVan` riêng, `tuNe`, `baiToiDaNgay`, `gheTuBai`. Bình luận trong nhóm: `chiBinhLuan: true` (chỉ bình luận, không thả cảm xúc; số bài theo hạn bình luận), `kichBan` (danh sách câu mẫu — AI chọn mẫu hợp bài rồi viết lại theo chi tiết bài, không chép nguyên văn), `quyTac` (quy định riêng, chữ ≤ 1500 ký tự; không bỏ được các quy tắc an toàn: không link, số điện thoại, hashtag, quảng bá Trang). |
+| `nhom` | Vào một nhóm (Trang phải là thành viên). `cheDo`: `tuong-tac` (bình luận ngay trong nhóm), `ghe` (ghé trang những người bình luận trong nhóm), `ca-hai`. Chỉnh sâu: `sapXep`, `diemToiThieu`, `diemBinhLuan`, `chuDeUuTien`, `giongVan` riêng, `tuNe`, `baiToiDaNgay`, `gheTuBai`. Bình luận trong nhóm: `chiBinhLuan: true` (chỉ bình luận, không thả cảm xúc; số bài theo hạn bình luận), `kichBan` (danh sách câu mẫu — AI chọn mẫu hợp bài rồi viết lại theo chi tiết bài, không chép nguyên văn), `quyTac` (quy định riêng, chữ ≤ 1500 ký tự; không bỏ được các quy tắc an toàn: không link, số điện thoại, hashtag, quảng bá Trang). `tuongTacCheo: true` (nhóm giao lưu: chỉ chọn bài đang kêu gọi tương tác / theo dõi chéo, câu bình luận được mời giao lưu, tương tác lại với Trang; không nói đã theo dõi khi chưa làm; vẫn cấm link, số điện thoại, hashtag, mời nhắn tin). |
 | `bai-minh` | Quét ~10 bài gần nhất của Trang, ghé trang người đã bình luận (thả cảm xúc + bình luận bài mới nhất của họ). |
 
 - **Ba tầng hạn mức:** mỗi lượt của nguồn → mỗi ngày của nguồn → **trần ngày của Trang** (`tranNgay`, tính chung mọi nguồn,
@@ -114,6 +114,8 @@ XKFB_DATA=./data node src/chay-mot-luot.mjs --thu --nguon bai-minh fb-sooi   # c
 XKFB_DATA=./data node src/mcp.mjs   # máy chủ MCP (stdio; đừng dùng `npm run mcp` vì npm in thêm dòng vào stdout)
 XKFB_DATA=./data node src/chay-nhip.mjs --thu --mot-luot          # bộ chạy nhịp: chạy thử một lượt
 XKFB_DATA=./data node src/chay-nhip.mjs --den 22:00 --moi-gio 5-10 --moi-dot 20 --nghi-dau 30 --nghi-tang 15
+# bộ bình luận tương tác chéo: mỗi Trang 3–5 bình luận/giờ, tối đa 2 câu mỗi lượt, xoay vòng Trang × nhóm
+XKFB_DATA=./data node src/chay-binh-luan.mjs --trang fb-a,fb-b --nhom https://www.facebook.com/groups/<id> --nhom … --moi-gio 3-5 --den 22:00
 #   ghé 5–10 người/giờ đến 22:00; cứ 20 người nghỉ 30 phút, mỗi lần nghỉ sau dài hơn 15 phút (thêm --nhom <url> để ghé người trong nhóm)
 node src/dieu-khien.mjs trang-thai | tam-dung <ma> 24 | bo-tam-dung <ma> | bat <ma> | tat <ma> | thu-ai
 bash macos/dong-goi.sh        # đóng gói → dist/Xay-Kenh-Facebook-<phiên bản>.zip

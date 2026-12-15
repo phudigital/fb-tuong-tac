@@ -17,7 +17,7 @@ const MAC_DINH = {
     moiNgay: { binhLuan: 4, camXuc: 10, ghe: 4 },
     diemToiThieu: 6, diemBinhLuan: 8,
     chuDeUuTien: [], giongVan: '', tuNe: [],
-    chiBinhLuan: false, kichBan: [], quyTac: '',
+    chiBinhLuan: false, tuongTacCheo: false, kichBan: [], quyTac: '',
     baiToiDaNgay: 3,
     gheTuBai: { soBai: 4, nguoiMoiBai: 5 },
   }),
@@ -92,6 +92,7 @@ export function kiemTrang(trang) {
       if (typeof n.quyTac !== 'string') loi.push(`${ten}: quyTac phải là chữ.`);
       else if (n.quyTac.length > 1500) loi.push(`${ten}: quyTac tối đa 1500 ký tự.`);
       if (typeof n.chiBinhLuan !== 'boolean') loi.push(`${ten}: chiBinhLuan phải là true / false.`);
+      if (typeof n.tuongTacCheo !== 'boolean') loi.push(`${ten}: tuongTacCheo phải là true / false.`);
       if (n.chiBinhLuan && n.cheDo === 'ghe') canhBao.push(`${ten}: "chỉ bình luận" không có tác dụng ở chế độ chỉ ghé.`);
     }
     for (const m of n.lich || []) if (!MOC.test(m)) loi.push(`${ten}: mốc giờ "${m}" phải dạng HH:MM.`);

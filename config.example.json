@@ -41,6 +41,7 @@
           "chuDeUuTien": [],
           "giongVan": "",
           "chiBinhLuan": false,
+          "tuongTacCheo": false,
           "kichBan": [],
           "quyTac": "",
           "tuNe": ["bán", "inbox", "ib"],
