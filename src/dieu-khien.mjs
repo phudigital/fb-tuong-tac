@@ -46,6 +46,7 @@ export function trangThai() {
   const ganNhat = (t) => so.filter((x) => x.trang === t.ma && (x.loai === 'cam_xuc' || x.loai === 'binh_luan')).at(-1);
   return {
     gioHoatDong: `${cfg.gioHoatDong?.batDau ?? '06:30'}–${cfg.gioHoatDong?.ketThuc ?? '22:00'}`,
+    coCuaSo: cfg.headless === false,
     trang: cfg.trang.map((t) => {
       const loiHom = so.filter((x) => x.trang === t.ma && x.loai === 'loi' && ngayVN(new Date(x.ts)) === hom);
       const nguon = dsNguon(t);
@@ -98,6 +99,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     case 'bo-tam-dung':
       boTamDung(ma);
       console.log(`Đã bỏ tạm dừng ${ma}`);
+      break;
+    case 'cua-so':
+      if (ma !== 'bat' && ma !== 'tat') throw new Error('dùng: cua-so bat|tat');
+      ghiCauHinh((cfg) => (cfg.headless = ma === 'tat'));
+      console.log(ma === 'bat' ? 'Đã bật chạy có cửa sổ Chrome (từ lượt sau)' : 'Đã chuyển về chạy Chrome ẩn (từ lượt sau)');
       break;
     case 'bat':
     case 'tat':

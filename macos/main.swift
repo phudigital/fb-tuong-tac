@@ -114,6 +114,10 @@ final class UngDung: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDe
         menu.addItem(.separator())
         menu.addItem(muc("Nhật ký trực tiếp", #selector(moNhatKy), phim: "l", tuongTrung: "text.alignleft"))
         menu.addItem(muc("Cấu hình…", #selector(moCauHinh), phim: ",", tuongTrung: "slider.horizontal.3"))
+        let cuaSo = muc("Chạy có cửa sổ Chrome (xem trực tiếp)", #selector(batTatCuaSo), tuongTrung: "eye", bat: kho.trangThai != nil)
+        cuaSo.state = kho.trangThai?.coCuaSo == true ? .on : .off
+        cuaSo.toolTip = "Bật: từ lượt sau Chrome hiện cửa sổ để xem bộ chạy làm gì (cửa sổ có thể bật lên trước mặt). Tắt: chạy ẩn như thường."
+        menu.addItem(cuaSo)
         menu.addItem(muc(kho.dichVuChay ? "Tắt chạy nền theo lịch" : "Bật chạy nền theo lịch", #selector(batTatDichVu),
                          tuongTrung: kho.dichVuChay ? "pause.circle" : "play.circle"))
         menu.addItem(.separator())
@@ -170,6 +174,7 @@ final class UngDung: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDe
         if let l = s.representedObject as? String, let u = URL(string: l) { NSWorkspace.shared.open(u) }
     }
     @objc func batTatDichVu() { kho.batChayNen(!kho.dichVuChay) }
+    @objc func batTatCuaSo() { kho.dieuKhien(["cua-so", kho.trangThai?.coCuaSo == true ? "tat" : "bat"]) }
     @objc func moCuaSoTuMenu() { moCuaSo() }
     @objc func moNhatKy() { DieuHuong.chung.muc = .nhatKy; moCuaSo() }
     @objc func moCauHinh() { DieuHuong.chung.muc = .cauHinh; moCuaSo() }

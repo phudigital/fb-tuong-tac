@@ -74,3 +74,23 @@ test('trangThai: Trang cũ không có nguon → một nguồn bang-tin, các tr�
   assert.deepEqual(c.lich, ['09:00']);
   for (const k of ['camXuc', 'binhLuan', 'loi', 'tamDung', 'dangChay', 'coHoSo', 'binhLuanGanDay']) assert.ok(k in c, k);
 });
+
+test('trangThai: coCuaSo theo cấu hình headless (mặc định chạy ẩn)', async () => {
+  const { trangThai } = await import('../src/dieu-khien.mjs');
+  assert.equal(trangThai().coCuaSo, false);
+  const f = path.join(TMP, 'config.json');
+  const c = JSON.parse(fs.readFileSync(f, 'utf8'));
+  fs.writeFileSync(f, JSON.stringify({ ...c, headless: false }));
+  assert.equal(trangThai().coCuaSo, true);
+  fs.writeFileSync(f, JSON.stringify(c));
+});
+
+test('dieu-khien cua-so bat|tat: đổi headless trong cấu hình', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const chay = (...a) => execFileSync(process.execPath, ['src/dieu-khien.mjs', ...a], { env: { ...process.env, XKFB_DATA: TMP } }).toString();
+  const f = path.join(TMP, 'config.json');
+  chay('cua-so', 'bat');
+  assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).headless, false);
+  chay('cua-so', 'tat');
+  assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).headless, true);
+});

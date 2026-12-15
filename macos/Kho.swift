@@ -39,7 +39,7 @@ struct NguonTT: Codable, Hashable, Identifiable {
     var bieuTuong: String { loai == "bang-tin" ? "newspaper" : loai == "bai-minh" ? "bubble.left.and.bubble.right" : "person.3" }
     var tenNgan: String { loai == "bang-tin" ? "Bảng tin" : loai == "bai-minh" ? "Người bình luận bài của Trang" : ten }
 }
-struct TrangThai: Codable { let gioHoatDong: String; let trang: [TrangTT] }
+struct TrangThai: Codable { let gioHoatDong: String; let coCuaSo: Bool?; let trang: [TrangTT] }
 
 // MARK: - Nhật ký (chay.log)
 

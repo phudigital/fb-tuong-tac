@@ -3,13 +3,64 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { chromium } from 'playwright-core';
-import { DATA, ngauNhien, ngu } from './chung.mjs';
+import { DATA, ngauNhien, ngu, ghi } from './chung.mjs';
 
 export const thuMucHoSo = (ma) => path.join(DATA, 'ho-so', ma);
+
+// Chỉ thư mục cache (tải lại được). Không đụng Cookies, Local Storage, IndexedDB, Sessions… để giữ đăng nhập.
+const THU_MUC_CACHE = [
+  'Default/Cache', 'Default/Code Cache', 'Default/GPUCache', 'Default/DawnWebGPUCache', 'Default/DawnGraphiteCache',
+  'GraphiteDawnCache', 'GPUPersistentCache', 'GrShaderCache', 'ShaderCache',
+];
+
+function dungLuong(p) {
+  let st;
+  try {
+    st = fs.lstatSync(p);
+  } catch {
+    return 0;
+  }
+  if (!st.isDirectory()) return st.size;
+  return fs.readdirSync(p).reduce((s, x) => s + dungLuong(path.join(p, x)), 0);
+}
+
+/**
+ * Dọn cache Chrome trong hồ sơ Trang, tối đa mỗi `moiGio` giờ một lần.
+ * Bỏ qua khi Chrome đang mở hồ sơ (có SingletonLock). Trả { daDon, byte }.
+ */
+export function donCacheHoSo(ma, { now = Date.now(), moiGio = 24 } = {}) {
+  const dir = thuMucHoSo(ma);
+  if (!fs.existsSync(dir)) return { daDon: false, byte: 0 };
+  try {
+    fs.lstatSync(path.join(dir, 'SingletonLock'));
+    return { daDon: false, byte: 0 }; // Chrome đang dùng hồ sơ này
+  } catch {}
+  const dau = path.join(dir, '.don-cache.json');
+  try {
+    const { luc } = JSON.parse(fs.readFileSync(dau, 'utf8'));
+    if (now - luc < moiGio * 3600_000) return { daDon: false, byte: 0 };
+  } catch {}
+  let byte = 0;
+  for (const r of THU_MUC_CACHE) {
+    const p = path.join(dir, r);
+    const n = dungLuong(p);
+    if (!n && !fs.existsSync(p)) continue;
+    fs.rmSync(p, { recursive: true, force: true });
+    byte += n;
+  }
+  fs.writeFileSync(dau, JSON.stringify({ luc: now, byte }));
+  return { daDon: true, byte };
+}
 
 export async function moTrinhDuyet(ma, { headless = true } = {}) {
   const dir = thuMucHoSo(ma);
   fs.mkdirSync(dir, { recursive: true });
+  try {
+    const { daDon, byte } = donCacheHoSo(ma);
+    if (daDon && byte > 0) ghi(`[ho-so] ${ma}: dọn cache Chrome ${Math.round(byte / 1048576)} MB (giữ đăng nhập)`);
+  } catch (e) {
+    ghi(`[ho-so] ${ma}: không dọn được cache: ${e.message}`);
+  }
   const ctx = await chromium.launchPersistentContext(dir, {
     channel: 'chrome',
     headless,
