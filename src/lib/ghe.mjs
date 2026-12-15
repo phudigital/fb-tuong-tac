@@ -36,13 +36,13 @@ function xaoTron(ds) {
  */
 export function chonNguoi(ds, { ma, tenTrang, soNgay, toiDa, tuNe = [], so = [], ngoai = null, now = new Date(), xao = true }) {
   const thay = new Set();
-  const tenT = String(tenTrang || '').trim().toLowerCase();
+  const tenT = String(tenTrang || '').normalize('NFC').trim().toLowerCase();
   const hop = [];
   for (const n of ds) {
     const link = chuanHoaNguoi(n.link);
     if (!link || thay.has(link)) continue;
     thay.add(link);
-    if (String(n.ten || '').trim().toLowerCase() === tenT) continue;
+    if (String(n.ten || '').normalize('NFC').trim().toLowerCase() === tenT) continue;
     if (daGhe(ma, link, soNgay, so, now)) continue;
     const ng = ngoai?.get(link);
     if (ng?.trangThai === 'bo-qua') continue;

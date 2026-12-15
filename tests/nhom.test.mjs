@@ -58,3 +58,30 @@ test('chonNhanGio: lấy nhãn đầu tiên hiểu được, bỏ chữ mô tả
   assert.deepEqual(chonNhanGio(['0:01 / 2:28', ''], NOW), { nhanGio: '', tuoiNgay: null });
   assert.deepEqual(chonNhanGio(undefined, NOW), { nhanGio: '', tuoiNgay: null });
 });
+
+// Facebook có lúc hiển thị tên Trang ở dạng Unicode tổ hợp (chữ + dấu rời, NFD) trong khi cấu hình lưu dạng dựng sẵn (NFC).
+const NFD = (s) => s.normalize('NFD');
+test('danhGiaVaoNhom: tên Trang khác dạng Unicode (NFD vs NFC) vẫn là ok', () => {
+  assert.equal(danhGiaVaoNhom({ coNutThamGia: false, nhanOSoan: NFD('Bình luận dưới tên Giỏi Việc Bếp'), tenTrang: 'Giỏi Việc Bếp' }), 'ok');
+  assert.equal(danhGiaVaoNhom({ coNutThamGia: false, nhanOSoan: 'Bình luận dưới tên Giỏi Việc Bếp', tenTrang: NFD('Giỏi Việc Bếp') }), 'ok');
+  assert.equal(danhGiaVaoNhom({ coNutThamGia: false, nhanOSoan: NFD('Bình luận dưới tên Phú'), tenTrang: 'Giỏi Việc Bếp' }), 'TRANG_CHUA_VAO_NHOM');
+});
+
+test('coTenTrang: so tên Trang trong nhãn ô bình luận, không phụ thuộc dạng Unicode', async () => {
+  const { coTenTrang } = await import('../src/lib/bang-tin.mjs');
+  assert.equal(coTenTrang(NFD('Bình luận dưới tên Giỏi Việc Bếp'), 'Giỏi Việc Bếp'), true);
+  assert.equal(coTenTrang('Bình luận dưới tên Số Ơi', 'Số Ơi'), true);
+  assert.equal(coTenTrang('Bình luận dưới tên Số Ơi', 'Giỏi Việc Bếp'), false);
+  assert.equal(coTenTrang('', 'Số Ơi'), false);
+  assert.equal(coTenTrang('Bình luận', ''), false);
+});
+
+test('chonNguoi: bỏ chính Trang dù tên khác dạng Unicode', async () => {
+  const { chonNguoi } = await import('../src/lib/ghe.mjs');
+  const ds = [
+    { ten: NFD('Giỏi Việc Bếp'), link: 'https://www.facebook.com/gioiviecbep' },
+    { ten: 'Người A', link: 'https://www.facebook.com/nguoi.a' },
+  ];
+  const chon = chonNguoi(ds, { ma: 'fb-x', tenTrang: 'Giỏi Việc Bếp', soNgay: 7, toiDa: 5, so: [], xao: false });
+  assert.deepEqual(chon.map((n) => n.ten), ['Người A']);
+});

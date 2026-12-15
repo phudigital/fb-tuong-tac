@@ -4,7 +4,7 @@
 //   ca-hai    — gom người trước, tương tác tại nhóm, rồi đi ghé.
 import { ghiCauHinh, layTrang, nguNgauNhien } from '../lib/chung.mjs';
 import { kiemBiChan } from '../lib/trinh-duyet.mjs';
-import { luotBangTin, khoaBai, dungBai, docNhanOSoan } from '../lib/bang-tin.mjs';
+import { luotBangTin, khoaBai, dungBai, docNhanOSoan, coTenTrang } from '../lib/bang-tin.mjs';
 import { docNguoiBinhLuan } from '../lib/binh-luan.mjs';
 import { gheNhieu, coTuNe } from '../lib/ghe.mjs';
 import { idNhom } from '../lib/nguon.mjs';
@@ -19,7 +19,7 @@ export function urlNhom(nguon) {
 /** Trang đã vào nhóm và bình luận được dưới tên Trang chưa (thuần). */
 export function danhGiaVaoNhom({ coNutThamGia, nhanOSoan, tenTrang }) {
   if (coNutThamGia) return 'TRANG_CHUA_VAO_NHOM';
-  if (!nhanOSoan || !String(nhanOSoan).includes(tenTrang)) return 'TRANG_CHUA_VAO_NHOM';
+  if (!coTenTrang(nhanOSoan, tenTrang)) return 'TRANG_CHUA_VAO_NHOM';
   return 'ok';
 }
 

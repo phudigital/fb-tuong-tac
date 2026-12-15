@@ -318,6 +318,12 @@ export async function docNhanOSoan(page, id, { khoa } = {}) {
 }
 
 /** Bình luận dưới tên Trang. Kiểm đúng danh nghĩa Trang trước khi gõ, kiểm chữ trước khi Enter. */
+/** Nhãn ô bình luận có tên Trang không. So ở dạng NFC: Facebook có lúc trả tên dạng tổ hợp (chữ + dấu rời). */
+export function coTenTrang(nhan, tenTrang) {
+  const ten = String(tenTrang || '').normalize('NFC').trim();
+  return !!ten && String(nhan || '').normalize('NFC').includes(ten);
+}
+
 export async function binhLuan(page, id, cau, tenTrang, { thu = false, khoa } = {}) {
   const bai = await dungBai(page, id, khoa);
   if (!bai) throw new Error('bài không còn trên bảng tin');
@@ -331,7 +337,7 @@ export async function binhLuan(page, id, cau, tenTrang, { thu = false, khoa } = 
 
   const s = await choOSoan(page, bai, hopThoaiTruoc);
   if (!s) throw new Error('không mở được ô bình luận');
-  if (!s.nhan.includes(tenTrang)) {
+  if (!coTenTrang(s.nhan, tenTrang)) {
     await page.keyboard.press('Escape');
     throw new Error(`SAI_DANH_TINH ô bình luận ghi "${s.nhan.slice(0, 80)}", không phải "${tenTrang}"`);
   }
