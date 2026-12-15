@@ -115,3 +115,10 @@ export function choSauLuotBL(n, tongMucGio, msDaChay) {
   if (!n) return 120_000;
   return Math.max(60_000, Math.round((n * 3_600_000) / Math.max(1, tongMucGio)) - msDaChay);
 }
+
+/** Đếm lỗi liên tiếp sau một lượt: có bình luận thì về 0; Trang chưa vào nhóm không phải lỗi. */
+export function loiLienTiepSau(cu, tom) {
+  if (tom.binhLuan > 0) return 0;
+  if (tom.loi > 0 && !tom.chuaVaoNhom) return cu + 1;
+  return cu;
+}

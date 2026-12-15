@@ -8,7 +8,7 @@ import path from 'node:path';
 process.env.XKFB_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'xkfb-cheo-'));
 const { taoPrompt } = await import('../src/lib/cham-bai.mjs');
 const { kiemTrang, layNguon } = await import('../src/lib/nguon.mjs');
-const { docThamSoBL, trangBinhLuan, dsViecBL, oGio, soBinhLuanLuot, chonViecBL, phutNguoiSauLuot, choSauLuotBL } = await import(
+const { docThamSoBL, trangBinhLuan, dsViecBL, oGio, soBinhLuanLuot, chonViecBL, phutNguoiSauLuot, choSauLuotBL, loiLienTiepSau } = await import(
   '../src/lib/nhip-binh-luan.mjs'
 );
 
@@ -126,4 +126,11 @@ test('choSauLuotBL: giãn đều theo tổng mức giờ của các Trang, trừ
   assert.equal(choSauLuotBL(2, 12, 200_000), 400_000);
   assert.equal(choSauLuotBL(1, 12, 900_000), 60_000);
   assert.equal(choSauLuotBL(0, 12, 0), 120_000);
+});
+
+test('loiLienTiepSau: Trang chưa vào nhóm không tính là lỗi liên tiếp', () => {
+  assert.equal(loiLienTiepSau(2, { loi: 1, binhLuan: 0, chuaVaoNhom: true }), 2);
+  assert.equal(loiLienTiepSau(1, { loi: 1, binhLuan: 0 }), 2);
+  assert.equal(loiLienTiepSau(2, { loi: 0, binhLuan: 2 }), 0);
+  assert.equal(loiLienTiepSau(2, { loi: 0, binhLuan: 0, boQua: 'lượt khác' }), 2);
 });

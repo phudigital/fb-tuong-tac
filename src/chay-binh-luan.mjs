@@ -9,7 +9,7 @@ import path from 'node:path';
 import { DATA, docCauHinh, layTrang, ghi, ngu, ngayVN, phutVN, trongGioHoatDong, baoZalo } from './lib/chung.mjs';
 import { layNguon } from './lib/nguon.mjs';
 import { chayNguon } from './lib/phien.mjs';
-import { docThamSoBL, trangBinhLuan, dsViecBL, oGio, soBinhLuanLuot, chonViecBL, phutNguoiSauLuot, choSauLuotBL } from './lib/nhip-binh-luan.mjs';
+import { docThamSoBL, trangBinhLuan, dsViecBL, oGio, soBinhLuanLuot, chonViecBL, phutNguoiSauLuot, choSauLuotBL, loiLienTiepSau } from './lib/nhip-binh-luan.mjs';
 
 const ts = docThamSoBL(process.argv.slice(2));
 const TAG = `[binh-luan]${ts.thu ? '[thử]' : ''}`;
@@ -115,8 +115,7 @@ while (Date.now() < DEN && ngayVN() === NGAY) {
   const dt = Date.now() - t0;
   const p = phutNguoiSauLuot(tom);
   if (p) st.nguoi[chon.khoa] = Date.now() + p * PHUT;
-  if (tom.loi > 0 && !tom.binhLuan) st.loiLienTiep++;
-  else if (tom.binhLuan > 0) st.loiLienTiep = 0;
+  st.loiLienTiep = loiLienTiepSau(st.loiLienTiep, tom);
   const n = ts.thu ? 0 : tom.binhLuan || 0;
   o.da += n;
   st.tong += n;
