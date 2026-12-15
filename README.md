@@ -17,13 +17,15 @@ Antigravity… xem tình hình và thao tác thay bạn (mặc định chỉ ch�
    trên Facebook), lịch chạy, hạn mức → **Lưu**.
 5. Mục **Tổng quan** → nút **⋯** của từng Trang → **Đăng nhập lại…**: một cửa sổ Chrome riêng mở ra, bạn tự đăng nhập
    Facebook, chuyển sang danh nghĩa Trang, rồi thoát cửa sổ đó (⌘Q).
+   Nếu bạn đã đăng nhập Facebook trong **Firefox** trên cùng máy, bấm **Lấy đăng nhập từ Firefox…** cho nhanh
+   (xem [Lấy đăng nhập từ Firefox](#lấy-đăng-nhập-từ-firefox)).
 
 App tự cài 2 dịch vụ nền (launchd): `vn.pdl.xay-kenh-facebook` chạy lịch, và mở biểu tượng thanh menu khi đăng nhập máy.
 
 ## Dùng
 
 - **Thanh menu** (👍, ⟳ khi đang chạy, ⚠ khi cần xử lý): số cảm xúc / bình luận hôm nay, lượt kế tiếp, Chạy ngay,
-  Chạy thử, Tạm dừng, Bật/Tắt khỏi lịch, Đăng nhập lại, bình luận gần đây.
+  Chạy thử, Tạm dừng, Bật/Tắt khỏi lịch, Lấy đăng nhập từ Firefox, Đăng nhập lại, bình luận gần đây.
 - **Cửa sổ** (bấm "Mở Xây Kênh Facebook…"):
   - *Tổng quan*: tình trạng từng Trang, hạn mức hôm nay, việc cần xử lý.
   - *Nhật ký*: xem trực tiếp, lọc theo loại (bình luận / cảm xúc / lỗi / chạy thử) và theo Trang, tìm chữ.
@@ -33,6 +35,24 @@ App tự cài 2 dịch vụ nền (launchd): `vn.pdl.xay-kenh-facebook` chạy l
 
 Dữ liệu (cấu hình có khoá AI, hồ sơ đăng nhập Chrome, sổ ghi, nhật ký) nằm ở
 `~/Library/Application Support/Xay Kenh Facebook/` — cập nhật hay gỡ app đều không đụng tới.
+
+## Lấy đăng nhập từ Firefox
+
+Dùng Firefox làm trình duyệt chính và đã đăng nhập Facebook ở đó? Bot lấy luôn phiên đó, không cần gõ mật khẩu:
+
+- **Thanh menu → <Trang> → Lấy đăng nhập từ Firefox…** (hoặc nút **⋯** ở Tổng quan), hoặc
+  **Lấy đăng nhập từ Firefox cho mọi Trang…**. Dòng lệnh: `npm run lay-tu-firefox -- fb-sooi` / `-- --tat-ca`.
+- Bot đọc cookie `facebook.com` trong `cookies.sqlite` của hồ sơ Firefox mặc định (chép ra thư mục tạm quyền 700,
+  đọc xong xoá ngay; Firefox đang mở vẫn được), nạp vào hồ sơ Chrome của Trang, đặt danh nghĩa Trang rồi mở
+  `facebook.com/me` để kiểm: phải ra đúng link Trang. Kiểm không đạt thì trả lại phiên cũ.
+- Mã Trang lấy từ phiên cũ của hồ sơ, hoặc đọc trên trang (cần `url` của Trang trong cấu hình); lấy được thì lưu vào
+  `idTrang` của Trang.
+- **Tự lấy lại khi hết phiên:** lượt chạy bị Facebook đẩy ra trang đăng nhập → bot tự lấy lại từ Firefox (mỗi Trang tối đa
+  6 giờ một lần) và báo Zalo; lượt sau chạy tiếp. Firefox cũng đã đăng xuất → tạm dừng Trang 24 giờ và báo Zalo để bạn
+  đăng nhập lại. **Checkpoint / CAPTCHA / bị chặn thì không tự làm gì**, vẫn tạm dừng và báo như cũ.
+- Tuỳ chọn trong `config.json` (không bắt buộc):
+  `"firefox": { "ngan": "<tên ngăn Multi-Account Containers>", "hoSo": "<đường dẫn hồ sơ Firefox>", "tuLay": false }`
+  — `ngan` để trống là ngăn thường; `tuLay: false` tắt tự lấy lại.
 
 ## Nguồn tương tác
 
@@ -98,7 +118,8 @@ vẫn qua bộ lọc câu và kiểm "dưới tên Trang"; không thả / bình 
 - Trước khi gõ, kiểm ô bình luận ghi đúng "… dưới tên <Tên Trang>"; sai danh tính → dừng Trang đó 12 giờ.
 - Gõ xong kiểm lại chữ trong ô; khác → xoá, không đăng.
 - Câu AI viết bị loại nếu có link, số điện thoại, email, hashtag, "inbox/zalo", hoặc dài quá 200 ký tự.
-- Facebook báo chặn / checkpoint / đăng xuất → tạm dừng Trang 24 giờ. Không bao giờ vượt CAPTCHA.
+- Facebook báo chặn / checkpoint → tạm dừng Trang 24 giờ. Không bao giờ vượt CAPTCHA.
+- Bị đăng xuất → thử lấy lại đăng nhập từ Firefox (tối đa 6 giờ một lần); không được thì tạm dừng 24 giờ và báo Zalo.
 - Bỏ quảng cáo, bài đã thả cảm xúc, bài đã xử lý; nghỉ 40–110 giây sau mỗi bình luận; có trần mỗi lượt và mỗi ngày.
 - Mỗi hồ sơ Chrome chỉ chạy một việc một lúc (khoá `dang-chay-<mã>.json`).
 
@@ -126,7 +147,7 @@ bash macos/go-cai-dat.sh      # gỡ app + dịch vụ (dữ liệu giữ nguyê
 Không đặt `XKFB_DATA` thì dùng `./data` trong thư mục dự án.
 
 - `src/` — bộ máy Node (Playwright + Chrome hệ thống): `lich.mjs` (lịch), `chay-mot-luot.mjs` (`--nguon <id>`),
-  `dang-nhap.mjs`, `dieu-khien.mjs` (lệnh cho app), `mcp.mjs` (máy chủ MCP), `nguon/` (bảng tin, nhóm, bài của Trang),
+  `dang-nhap.mjs`, `lay-tu-firefox.mjs` (lấy đăng nhập từ Firefox, `lib/firefox.mjs`), `dieu-khien.mjs` (lệnh cho app), `mcp.mjs` (máy chủ MCP), `nguon/` (bảng tin, nhóm, bài của Trang),
   `lib/` (đọc bảng tin, AI chấm bài, ghé người, sổ ghi + hạn mức, phiên Chrome, khoá chạy).
 - `macos/` — app SwiftUI/AppKit: `main.swift` (thanh menu), `CuaSo.swift` (cửa sổ), `CauHinh.swift`, `Kho.swift`,
   `CapNhat.swift` (cập nhật từ GitHub), `MoiTruong.swift` (tìm Node, launchd), `cong-cu/ve-icon.swift` (vẽ icon).

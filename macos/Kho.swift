@@ -307,6 +307,22 @@ final class Kho: ObservableObject {
         chayNen(ma, ["src/dang-nhap.mjs", ma])
     }
 
+    /// Nạp phiên Facebook đang đăng nhập trong Firefox vào hồ sơ Chrome của Trang. ma nil = mọi Trang.
+    func layTuFirefox(ma: String?, ten: String) {
+        guard hoi("Lấy đăng nhập từ Firefox cho \(ten)?",
+                  "Đọc phiên Facebook đang đăng nhập trong Firefox trên máy này (chỉ cookie facebook.com), nạp vào hồ sơ Chrome của bot, chuyển sang danh nghĩa Trang rồi kiểm lại. Kiểm không đạt thì giữ phiên cũ.\nMỗi Trang khoảng 15–30 giây; Trang đang chạy lượt khác thì chờ lượt đó xong (tối đa 15 phút).",
+                  "Lấy đăng nhập") else { return }
+        DispatchQueue.global().async {
+            let (ma0, ra) = MoiTruong.chayMay(["src/lay-tu-firefox.mjs", ma ?? "--tat-ca"])
+            let kq = ra.split(separator: "\n").filter { $0.hasPrefix("✓") || $0.hasPrefix("✗") }.joined(separator: "\n")
+            DispatchQueue.main.async {
+                self.bao(ma0 == 0 ? "Đã lấy đăng nhập từ Firefox" : "Có Trang chưa lấy được đăng nhập",
+                         kq.isEmpty ? String(ra.suffix(600)) : kq)
+                self.lamMoi()
+            }
+        }
+    }
+
     func dieuKhien(_ args: [String]) {
         DispatchQueue.global().async {
             MoiTruong.chayMay(["src/dieu-khien.mjs"] + args)

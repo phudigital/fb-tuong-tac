@@ -1,10 +1,11 @@
 // Phiên chạy một nguồn của một Trang: giờ hoạt động, tạm dừng, hạn mức, khoá hồ sơ, mở/đóng Chrome,
-// bắt BI_CHAN / SAI_DANH_TINH. Phần việc riêng của từng loại nguồn nằm ở src/nguon/<loại>.mjs (hàm chay(phien)).
+// bắt BI_CHAN / SAI_DANH_TINH; hết phiên (bị đẩy ra trang đăng nhập) thì tự lấy lại đăng nhập từ Firefox. Phần việc riêng của từng loại nguồn nằm ở src/nguon/<loại>.mjs (hàm chay(phien)).
 import { ghi, trongGioHoatDong, baoZalo } from './chung.mjs';
 import { moTrinhDuyet } from './trinh-duyet.mjs';
 import { giuKhoa, nhaKhoa, dangChay } from './khoa-chay.mjs';
 import { docSo, ghiSo, tamDung, dangTamDung } from './so-ghi.mjs';
 import { hanMuc, conViec } from './nguon.mjs';
+import { laHetPhien, xuLyHetPhien } from './firefox.mjs';
 import * as bangTin from '../nguon/bang-tin.mjs';
 import * as baiMinh from '../nguon/bai-minh.mjs';
 import * as nhom from '../nguon/nhom.mjs';
@@ -58,12 +59,15 @@ export async function chayNguon(cfg, trang, nguon, { thu = false, coGiaoDien = f
       if (!thu) ghiSo({ trang: ma, nguon: nguon.id, ...muc });
     },
   };
+  let hetPhien = null;
   try {
     await chay(phien);
   } catch (e) {
     tom.loi++;
     ghi(`${tag} lượt hỏng: ${e.message}`);
-    if (/BI_CHAN|SAI_DANH_TINH/.test(e.message)) {
+    if (!thu && laHetPhien(e.message)) {
+      hetPhien = e.message; // xử lý sau khi đóng Chrome + nhả khoá (lấy đăng nhập cần chính hồ sơ này)
+    } else if (/BI_CHAN|SAI_DANH_TINH/.test(e.message)) {
       const gio = /BI_CHAN/.test(e.message) ? 24 : 12;
       if (!thu) tamDung(ma, gio, e.message);
       const goiY = /BI_CHAN/.test(e.message) ? ` Có thể cần đăng nhập lại: npm run dang-nhap -- ${ma}` : '';
@@ -75,6 +79,7 @@ export async function chayNguon(cfg, trang, nguon, { thu = false, coGiaoDien = f
     await ctx.close().catch(() => {});
     nhaKhoa(ma);
   }
+  if (hetPhien) await xuLyHetPhien(cfg, trang, hetPhien);
   ghi(`${tag} xong lượt: ${tom.camXuc} cảm xúc, ${tom.binhLuan} bình luận, ${tom.ghe} ghé, ${tom.loi} lỗi`);
   return tom;
 }

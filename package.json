@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dang-nhap": "node src/dang-nhap.mjs",
+    "lay-tu-firefox": "node src/lay-tu-firefox.mjs",
     "thu": "node src/chay-mot-luot.mjs --thu",
     "chay": "node src/chay-mot-luot.mjs",
     "lich": "node src/lich.mjs",

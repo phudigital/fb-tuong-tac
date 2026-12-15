@@ -118,6 +118,9 @@ final class UngDung: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDe
         cuaSo.state = kho.trangThai?.coCuaSo == true ? .on : .off
         cuaSo.toolTip = "Bật: từ lượt sau Chrome hiện cửa sổ để xem bộ chạy làm gì (cửa sổ có thể bật lên trước mặt). Tắt: chạy ẩn như thường."
         menu.addItem(cuaSo)
+        let ff = muc("Lấy đăng nhập từ Firefox cho mọi Trang…", #selector(layTuFirefoxTatCa), tuongTrung: "arrow.down.doc", bat: kho.trangThai != nil)
+        ff.toolTip = "Nạp phiên Facebook đang đăng nhập trong Firefox vào hồ sơ Chrome của từng Trang, không cần gõ mật khẩu."
+        menu.addItem(ff)
         menu.addItem(muc(kho.dichVuChay ? "Tắt chạy nền theo lịch" : "Bật chạy nền theo lịch", #selector(batTatDichVu),
                          tuongTrung: kho.dichVuChay ? "pause.circle" : "play.circle"))
         menu.addItem(.separator())
@@ -146,6 +149,7 @@ final class UngDung: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDe
             sub.addItem(muc("Tạm dừng 24 giờ", #selector(tamDung(_:)), tuongTrung: "pause.circle", dt: t.ma))
         }
         sub.addItem(muc(t.bat ? "Tắt khỏi lịch" : "Bật trong lịch", #selector(batTatTrang(_:)), dt: t.ma))
+        sub.addItem(muc("Lấy đăng nhập từ Firefox…", #selector(layTuFirefox(_:)), tuongTrung: "arrow.down.doc", dt: t.ma))
         sub.addItem(muc("Đăng nhập lại…", #selector(dangNhap(_:)), tuongTrung: "person.badge.key", dt: t.ma, bat: t.dangChay == nil))
         if !t.binhLuanGanDay.isEmpty {
             sub.addItem(.separator())
@@ -174,6 +178,8 @@ final class UngDung: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDe
         if let l = s.representedObject as? String, let u = URL(string: l) { NSWorkspace.shared.open(u) }
     }
     @objc func batTatDichVu() { kho.batChayNen(!kho.dichVuChay) }
+    @objc func layTuFirefox(_ s: NSMenuItem) { if let t = trang(s) { kho.layTuFirefox(ma: t.ma, ten: t.ten) } }
+    @objc func layTuFirefoxTatCa() { kho.layTuFirefox(ma: nil, ten: "mọi Trang") }
     @objc func batTatCuaSo() { kho.dieuKhien(["cua-so", kho.trangThai?.coCuaSo == true ? "tat" : "bat"]) }
     @objc func moCuaSoTuMenu() { moCuaSo() }
     @objc func moNhatKy() { DieuHuong.chung.muc = .nhatKy; moCuaSo() }

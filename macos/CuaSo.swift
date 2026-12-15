@@ -214,6 +214,7 @@ struct TheTrang: View {
                     }
                     Button(t.bat ? "Tắt khỏi lịch" : "Bật trong lịch") { kho.dieuKhien([t.bat ? "tat" : "bat", t.ma]) }
                     Divider()
+                    Button("Lấy đăng nhập từ Firefox…") { kho.layTuFirefox(ma: t.ma, ten: t.ten) }
                     Button("Đăng nhập lại…") { kho.dangNhap(ma: t.ma, ten: t.ten) }.disabled(t.dangChay != nil)
                 } label: { Image(systemName: "ellipsis.circle") }
                     .menuStyle(.borderlessButton).fixedSize()
