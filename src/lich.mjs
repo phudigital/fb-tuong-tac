@@ -1,10 +1,10 @@
 // Tiến trình chạy nền: mỗi nguồn của mỗi Trang chạy theo lịch riêng (giờ VN), lệch ngẫu nhiên 0–12 phút.
 // Chạy lần lượt (mỗi hồ sơ Chrome chỉ mở được một lần). Đọc lại config mỗi vòng.
 import { docCauHinh, ghi, ngu, ngayVN, baoZalo } from './lib/chung.mjs';
-import { mocDenHan } from './lib/lich-moc.mjs';
+import { mocDenHan, docDaChay, ghiDaChay } from './lib/lich-moc.mjs';
 import { chayNguon } from './lib/phien.mjs';
 
-const daChay = new Set(); // "<ngày>|<mã>|<nguồn>|<HH:MM>"
+const daChay = docDaChay(); // "<ngày>|<mã>|<nguồn>|<HH:MM>" — giữ qua lần khởi động lại
 const lech = new Map(); // lệch phút ngẫu nhiên cố định cho từng mốc trong ngày
 
 ghi('[lich] bắt đầu');
@@ -17,7 +17,15 @@ while (true) {
     await ngu(10 * 60_000);
     continue;
   }
-  for (const { trang, nguon, moc, tre, boQua } of mocDenHan(cfg, new Date(), daChay, lech)) {
+  const denHan = mocDenHan(cfg, new Date(), daChay, lech);
+  if (denHan.length) {
+    try {
+      ghiDaChay(daChay);
+    } catch (e) {
+      ghi(`[lich] không ghi được tệp mốc đã chạy: ${e.message}`);
+    }
+  }
+  for (const { trang, nguon, moc, tre, boQua } of denHan) {
     if (boQua) {
       ghi(`[lich] bỏ mốc ${trang.ma} ${nguon.id} ${moc} (trễ ${tre} phút)`);
       continue;
@@ -30,7 +38,7 @@ while (true) {
     }
   }
   const hom = ngayVN();
-  for (const k of daChay) if (!k.startsWith(hom)) daChay.delete(k);
+  for (const k of daChay) if (!k.startsWith(`${hom}|`)) daChay.delete(k);
   for (const k of lech.keys()) if (!k.startsWith(hom)) lech.delete(k);
   await ngu(60_000);
 }

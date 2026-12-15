@@ -1,9 +1,31 @@
 // Tính các mốc đến hạn cho tiến trình lịch: mỗi nguồn đang bật của mỗi Trang đang bật có lịch riêng.
 // Hàm thuần (trừ việc ghi vào daChay / lech), tách khỏi lich.mjs để kiểm thử được.
-import { ngauNhien, phutVN, doiPhut, ngayVN } from './chung.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ngauNhien, phutVN, doiPhut, ngayVN, DATA } from './chung.mjs';
 import { dsNguon } from './nguon.mjs';
 
 const TRE_TOI_DA = 45; // phút
+const TEP_DA_CHAY = () => path.join(DATA, 'lich-da-chay.json');
+
+/** Các mốc đã chạy hôm nay, đọc từ tệp — để khởi động lại (cài lại app…) không chạy lại mốc vừa chạy. */
+export function docDaChay(now = new Date()) {
+  const hom = ngayVN(now);
+  try {
+    const ds = JSON.parse(fs.readFileSync(TEP_DA_CHAY(), 'utf8'));
+    return new Set((Array.isArray(ds) ? ds : []).filter((k) => typeof k === 'string' && k.startsWith(`${hom}|`)));
+  } catch {
+    return new Set();
+  }
+}
+
+/** Ghi tập mốc đã chạy (ghi tệp tạm rồi đổi tên). */
+export function ghiDaChay(daChay) {
+  const tep = TEP_DA_CHAY();
+  fs.mkdirSync(path.dirname(tep), { recursive: true });
+  fs.writeFileSync(`${tep}.tam`, JSON.stringify([...daChay]));
+  fs.renameSync(`${tep}.tam`, tep);
+}
 
 /**
  * @param daChay Set khoá "<ngày>|<ma>|<nguon>|<HH:MM>" đã xử lý hôm nay (được thêm vào)
