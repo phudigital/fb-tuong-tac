@@ -99,9 +99,12 @@ export async function chay(phien) {
     }
   }
 
-  if (nguon.cheDo !== 'ghe' && (thu || han.camXuc > 0)) {
+  if (nguon.cheDo !== 'ghe' && (thu || (nguon.chiBinhLuan ? han.binhLuan : han.camXuc) > 0)) {
     await tuongTacBai(phien, locBaiNhom(tatCa, nguon), {
-      ngCanh: { tenNhom, chuDe: nguon.chuDeUuTien, giongVan: nguon.giongVan },
+      ngCanh: {
+        tenNhom, chuDe: nguon.chuDeUuTien, giongVan: nguon.giongVan,
+        chiBinhLuan: Boolean(nguon.chiBinhLuan), kichBan: nguon.kichBan || [], quyTac: nguon.quyTac || '',
+      },
       diemToiThieu: nguon.diemToiThieu ?? 6,
       diemBinhLuan: nguon.diemBinhLuan ?? 8,
       nhanDem: tenNhom,

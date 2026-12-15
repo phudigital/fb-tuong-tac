@@ -44,6 +44,9 @@ struct NguonCH: Codable, Hashable, Identifiable {
     var tuNe: [String] = []
     var baiToiDaNgay = 3
     var gheTuBai = GheTuBaiCH()
+    var chiBinhLuan = false
+    var kichBan: [String] = []
+    var quyTac = ""
     // bài của Trang
     var soBai = 10
     var chiNguoiTrongNgay = 7
@@ -108,6 +111,7 @@ struct NguonCH: Codable, Hashable, Identifiable {
         n.diemToiThieu = c.lay("diemToiThieu", n.diemToiThieu); n.diemBinhLuan = c.lay("diemBinhLuan", n.diemBinhLuan)
         n.chuDeUuTien = c.lay("chuDeUuTien", [String]()); n.giongVan = c.lay("giongVan", ""); n.tuNe = c.lay("tuNe", [String]())
         n.baiToiDaNgay = c.lay("baiToiDaNgay", n.baiToiDaNgay); n.gheTuBai = c.lay("gheTuBai", n.gheTuBai)
+        n.chiBinhLuan = c.lay("chiBinhLuan", false); n.kichBan = c.lay("kichBan", [String]()); n.quyTac = c.lay("quyTac", "")
         n.soBai = c.lay("soBai", n.soBai); n.chiNguoiTrongNgay = c.lay("chiNguoiTrongNgay", n.chiNguoiTrongNgay)
         self = n
     }
@@ -125,6 +129,8 @@ struct NguonCH: Codable, Hashable, Identifiable {
             try g("diemToiThieu", diemToiThieu); try g("diemBinhLuan", diemBinhLuan)
             try g("chuDeUuTien", chuDeUuTien); try g("giongVan", giongVan); try g("tuNe", tuNe)
             try g("baiToiDaNgay", baiToiDaNgay); try g("gheTuBai", gheTuBai)
+            try g("chiBinhLuan", chiBinhLuan); try g("quyTac", quyTac.trimmingCharacters(in: .whitespacesAndNewlines))
+            try g("kichBan", kichBan.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
         case "bai-minh":
             try g("soBai", soBai); try g("chiNguoiTrongNgay", chiNguoiTrongNgay)
             try g("moiLuot", ["ghe": luotGhe]); try g("moiNgay", ["ghe": ngayGhe])
@@ -625,6 +631,12 @@ struct ManCauHinh: View {
 }
 
 /// Ô nhập danh sách cách nhau dấu phẩy.
+/// Danh sách ⇄ chữ nhiều dòng (mỗi dòng một mục). Giữ dòng trống khi đang gõ; dòng trống bị bỏ lúc lưu.
+func dsDong(_ b: Binding<[String]>) -> Binding<String> {
+    Binding(get: { b.wrappedValue.joined(separator: "\n") },
+            set: { b.wrappedValue = $0.components(separatedBy: "\n") })
+}
+
 func dsPhay(_ b: Binding<[String]>) -> Binding<String> {
     Binding(get: { b.wrappedValue.joined(separator: ", ") },
             set: { b.wrappedValue = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } })
@@ -796,6 +808,24 @@ struct FormNguon: View {
                 VStack(alignment: .leading) {
                     Text("Giọng văn trong nhóm (trống = theo Trang)").font(.caption).foregroundStyle(.secondary)
                     TextEditor(text: $n.giongVan).frame(minHeight: 44).font(.body)
+                }
+            }
+            if n.cheDo != "ghe" {
+                Section("Bình luận trong nhóm") {
+                    Toggle("Chỉ bình luận (không thả cảm xúc)", isOn: $n.chiBinhLuan)
+                    if n.chiBinhLuan {
+                        Text("Số bài mỗi lượt theo “Tối đa bình luận”. Bài dưới mức điểm bình luận sẽ bỏ qua.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    VStack(alignment: .leading) {
+                        Text("Mẫu câu / kịch bản — mỗi dòng một mẫu. AI chọn mẫu hợp bài rồi viết lại theo chi tiết bài, không chép nguyên văn (trống = AI tự viết).")
+                            .font(.caption).foregroundStyle(.secondary)
+                        TextEditor(text: dsDong($n.kichBan)).frame(minHeight: 70).font(.body)
+                    }
+                    VStack(alignment: .leading) {
+                        Text("Quy định riêng khi bình luận (vd. luôn hỏi một câu mở; xưng em; không bình luận bài về tiền). Không thể bỏ các quy tắc an toàn: không link, số điện thoại, hashtag, quảng bá Trang.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        TextEditor(text: $n.quyTac).frame(minHeight: 60).font(.body)
+                    }
                 }
             }
             if n.cheDo != "tuong-tac" {

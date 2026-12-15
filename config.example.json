@@ -40,6 +40,9 @@
           "diemBinhLuan": 8,
           "chuDeUuTien": [],
           "giongVan": "",
+          "chiBinhLuan": false,
+          "kichBan": [],
+          "quyTac": "",
           "tuNe": ["bán", "inbox", "ib"],
           "baiToiDaNgay": 3,
           "gheTuBai": { "soBai": 4, "nguoiMoiBai": 5 }

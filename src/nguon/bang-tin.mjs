@@ -7,9 +7,14 @@ import { luotBangTin, locBai, khoaBai, thaCamXuc, binhLuan, veDauBangTin } from 
 import { chamBai } from '../lib/cham-bai.mjs';
 import { daXuLy, cauGanDay } from '../lib/so-ghi.mjs';
 
-/** Tương tác với danh sách bài đang hiện trên trang (bảng tin hoặc nhóm). Dùng chung cho nguồn nhóm. */
+const CONG_CU = { chamBai, thaCamXuc, binhLuan, veDauBangTin, cuonChuot, ngu: nguNgauNhien };
+
+/** Tương tác với danh sách bài đang hiện trên trang (bảng tin hoặc nhóm). Dùng chung cho nguồn nhóm.
+ *  ngCanh.chiBinhLuan: chỉ bình luận (không thả cảm xúc), số bài theo hạn bình luận. */
 export async function tuongTacBai(phien, tatCa, { ngCanh, diemToiThieu = 6, diemBinhLuan = 0, nhanDem = 'bảng tin' } = {}) {
   const { cfg, trang, page, thu, so, han, tom } = phien;
+  const { chamBai, thaCamXuc, binhLuan, veDauBangTin, cuonChuot, ngu: nguNgauNhien } = { ...CONG_CU, ...(phien.cc || {}) };
+  const chiBL = Boolean(ngCanh?.chiBinhLuan);
   const ma = trang.ma;
   const ungVien = locBai(tatCa, (k) => daXuLy(ma, k, so));
   phien.ghi(`${nhanDem}: ${tatCa.length} bài, ${ungVien.length} bài hợp lệ để chấm`);
@@ -29,7 +34,9 @@ export async function tuongTacBai(phien, tatCa, { ngCanh, diemToiThieu = 6, diem
 
   // Chọn theo điểm (giới hạn cảm xúc / bình luận còn lại), rồi làm theo thứ tự trên trang:
   // về đầu trang và cuộn dần xuống, vì Facebook gỡ bài ở xa khỏi trang.
-  const lam = chon.slice(0, thu ? 4 : Math.max(0, han.camXuc));
+  const lam = chiBL
+    ? chon.filter((c) => c.binhLuan && c.diem >= diemBinhLuan).slice(0, thu ? 4 : Math.max(0, han.binhLuan))
+    : chon.slice(0, thu ? 4 : Math.max(0, han.camXuc));
   const duocBL = new Set(
     lam.filter((c) => c.binhLuan && c.diem >= diemBinhLuan).slice(0, thu ? 99 : Math.max(0, han.binhLuan)).map((c) => c.id),
   );
@@ -40,7 +47,9 @@ export async function tuongTacBai(phien, tatCa, { ngCanh, diemToiThieu = 6, diem
     const khoa = khoaBai(b);
     const muonBL = duocBL.has(c.id);
     try {
-      if (thu) {
+      if (chiBL) {
+        if (!thu) await cuonChuot(page, ngauNhien(1, 3));
+      } else if (thu) {
         phien.ghi(`${await thaCamXuc(page, c.id, c.camXuc, { thu, khoa })} — ${b.tacGia}`);
       } else {
         await cuonChuot(page, ngauNhien(1, 3)); // lướt qua lại một chút trước khi dừng ở bài
@@ -56,7 +65,7 @@ export async function tuongTacBai(phien, tatCa, { ngCanh, diemToiThieu = 6, diem
         if (!thu) tom.binhLuan++;
         phien.ghi(`bình luận ${b.tacGia}: "${c.binhLuan}"${thu ? ' (gõ thử rồi xoá)' : ''}`);
       }
-      if (thu) tom.duKien.push({ tacGia: b.tacGia, link: b.link, camXuc: c.camXuc, binhLuan: muonBL ? c.binhLuan : null });
+      if (thu) tom.duKien.push({ tacGia: b.tacGia, link: b.link, camXuc: chiBL ? null : c.camXuc, binhLuan: muonBL ? c.binhLuan : null });
     } catch (e) {
       if (/BI_CHAN|SAI_DANH_TINH/.test(e.message)) throw e;
       tom.loi++;

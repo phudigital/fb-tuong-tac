@@ -17,6 +17,7 @@ const MAC_DINH = {
     moiNgay: { binhLuan: 4, camXuc: 10, ghe: 4 },
     diemToiThieu: 6, diemBinhLuan: 8,
     chuDeUuTien: [], giongVan: '', tuNe: [],
+    chiBinhLuan: false, kichBan: [], quyTac: '',
     baiToiDaNgay: 3,
     gheTuBai: { soBai: 4, nguoiMoiBai: 5 },
   }),
@@ -86,6 +87,12 @@ export function kiemTrang(trang) {
     if (n.loai === 'nhom') {
       if (!idNhom(n.url)) loi.push(`${ten}: link nhóm phải dạng https://www.facebook.com/groups/<số hoặc tên>.`);
       if (!CHE_DO_NHOM.includes(n.cheDo)) loi.push(`${ten}: chế độ "${n.cheDo}" không hỗ trợ.`);
+      if (!Array.isArray(n.kichBan) || n.kichBan.some((x) => typeof x !== 'string')) loi.push(`${ten}: kichBan phải là danh sách câu mẫu.`);
+      else if (n.kichBan.some((x) => x.length > 300)) loi.push(`${ten}: mỗi câu mẫu trong kichBan tối đa 300 ký tự.`);
+      if (typeof n.quyTac !== 'string') loi.push(`${ten}: quyTac phải là chữ.`);
+      else if (n.quyTac.length > 1500) loi.push(`${ten}: quyTac tối đa 1500 ký tự.`);
+      if (typeof n.chiBinhLuan !== 'boolean') loi.push(`${ten}: chiBinhLuan phải là true / false.`);
+      if (n.chiBinhLuan && n.cheDo === 'ghe') canhBao.push(`${ten}: "chỉ bình luận" không có tác dụng ở chế độ chỉ ghé.`);
     }
     for (const m of n.lich || []) if (!MOC.test(m)) loi.push(`${ten}: mốc giờ "${m}" phải dạng HH:MM.`);
     for (const nhom of ['moiLuot', 'moiNgay']) {
@@ -134,7 +141,7 @@ export function conViec(nguon, han) {
   if (nguon.loai === 'bang-tin') return han.camXuc > 0;
   if (nguon.loai === 'bai-minh') return han.ghe > 0;
   if (nguon.loai === 'nhom') {
-    const tuongTac = nguon.cheDo !== 'ghe' && han.camXuc > 0;
+    const tuongTac = nguon.cheDo !== 'ghe' && (nguon.chiBinhLuan ? han.binhLuan : han.camXuc) > 0;
     const ghe = nguon.cheDo !== 'tuong-tac' && han.ghe > 0;
     return tuongTac || ghe;
   }

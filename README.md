@@ -41,7 +41,7 @@ Mỗi Trang có danh sách **nguồn** (Cấu hình → Trang → Nguồn), mỗ
 | Loại | Làm gì |
 |---|---|
 | `bang-tin` | Lướt bảng tin của Trang, thả cảm xúc + bình luận bài đáng tương tác (như bản 0.2). |
-| `nhom` | Vào một nhóm (Trang phải là thành viên). `cheDo`: `tuong-tac` (bình luận ngay trong nhóm), `ghe` (ghé trang những người bình luận trong nhóm), `ca-hai`. Chỉnh sâu: `sapXep`, `diemToiThieu`, `diemBinhLuan`, `chuDeUuTien`, `giongVan` riêng, `tuNe`, `baiToiDaNgay`, `gheTuBai`. |
+| `nhom` | Vào một nhóm (Trang phải là thành viên). `cheDo`: `tuong-tac` (bình luận ngay trong nhóm), `ghe` (ghé trang những người bình luận trong nhóm), `ca-hai`. Chỉnh sâu: `sapXep`, `diemToiThieu`, `diemBinhLuan`, `chuDeUuTien`, `giongVan` riêng, `tuNe`, `baiToiDaNgay`, `gheTuBai`. Bình luận trong nhóm: `chiBinhLuan: true` (chỉ bình luận, không thả cảm xúc; số bài theo hạn bình luận), `kichBan` (danh sách câu mẫu — AI chọn mẫu hợp bài rồi viết lại theo chi tiết bài, không chép nguyên văn), `quyTac` (quy định riêng, chữ ≤ 1500 ký tự; không bỏ được các quy tắc an toàn: không link, số điện thoại, hashtag, quảng bá Trang). |
 | `bai-minh` | Quét ~10 bài gần nhất của Trang, ghé trang người đã bình luận (thả cảm xúc + bình luận bài mới nhất của họ). |
 
 - **Ba tầng hạn mức:** mỗi lượt của nguồn → mỗi ngày của nguồn → **trần ngày của Trang** (`tranNgay`, tính chung mọi nguồn,
