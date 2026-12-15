@@ -9,7 +9,7 @@ import path from 'node:path';
 import { DATA, docCauHinh, layTrang, ghi, ngu, ngayVN, phutVN, trongGioHoatDong, baoZalo } from './lib/chung.mjs';
 import { layNguon } from './lib/nguon.mjs';
 import { chayNguon } from './lib/phien.mjs';
-import { docThamSo, trangNhip, phutNghi, lanNghiDenHan, soNguoiLuot, choSauLuot, chonViec } from './lib/nhip.mjs';
+import { docThamSo, trangNhip, phutNghi, lanNghiDenHan, soNguoiLuot, choSauLuot, chonViec, sauLuotNhip } from './lib/nhip.mjs';
 
 const ts = docThamSo(process.argv.slice(2));
 const TAG = `[nhip]${ts.thu ? '[thử]' : ''}`;
@@ -138,16 +138,9 @@ while (Date.now() < DEN && ngayVN() === NGAY) {
     continue;
   }
   const dt = Date.now() - t0;
-  if (tom.boQua) {
-    if (/hạn mức/.test(tom.boQua)) nguoi(24 * 60);
-    else if (/tạm dừng/.test(tom.boQua)) nguoi(60);
-    else if (/lượt khác/.test(tom.boQua)) nguoi(5);
-    else nguoi(30);
-  } else if (tom.ghe === 0) {
-    nguoi(90); // nguồn này hiện không còn ai để ghé
-  }
-  if (tom.loi > 0 && tom.ghe === 0) st.loiLienTiep++;
-  else if (tom.ghe > 0) st.loiLienTiep = 0;
+  const sau = sauLuotNhip(tom, st.loiLienTiep);
+  if (sau.phut) nguoi(sau.phut);
+  st.loiLienTiep = sau.loiLienTiep;
   st.tong += tom.ghe;
   g.da += tom.ghe;
   ghi(`${TAG} ${chon.khoa}: ghé ${tom.ghe}/${k} (${Math.round(dt / 1000)} giây) — hôm nay ${st.tong} người, giờ này ${g.da}/${g.muc}`);

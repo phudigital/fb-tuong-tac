@@ -105,3 +105,19 @@ export function docThamSo(a) {
   ra.motLuot = a.includes('--mot-luot');
   return ra;
 }
+
+/** Sau một lượt ghé: nguồn nghỉ bao nhiêu phút, và số lỗi liên tiếp mới. Trang chưa vào nhóm thì bỏ nguồn cả ngày, không tính lỗi. */
+export function sauLuotNhip(tom, loiLienTiep) {
+  let phut = 0;
+  if (tom.boQua) {
+    if (/hạn mức/.test(tom.boQua)) phut = 24 * 60;
+    else if (/tạm dừng/.test(tom.boQua)) phut = 60;
+    else if (/lượt khác/.test(tom.boQua)) phut = 5;
+    else phut = 30;
+  } else if (tom.chuaVaoNhom) phut = 24 * 60;
+  else if (tom.ghe === 0) phut = 90; // nguồn này hiện không còn ai để ghé
+  let loi = loiLienTiep;
+  if (tom.ghe > 0) loi = 0;
+  else if (tom.loi > 0 && !tom.chuaVaoNhom) loi++;
+  return { phut, loiLienTiep: loi };
+}

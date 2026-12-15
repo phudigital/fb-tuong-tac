@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { phutNghi, lanNghiDenHan, soNguoiLuot, choSauLuot, chonViec, trangNhip, docThamSo } from '../src/lib/nhip.mjs';
+import { phutNghi, lanNghiDenHan, soNguoiLuot, choSauLuot, chonViec, trangNhip, docThamSo, sauLuotNhip } from '../src/lib/nhip.mjs';
 
 test('phutNghi: 30, 45, 60… (mỗi lần nghỉ sau dài hơn lần trước 15 phút)', () => {
   assert.equal(phutNghi(1), 30);
@@ -85,4 +85,15 @@ test('trangNhip: Trang chưa có link Fanpage (url) thì không tự thêm ngu�
   assert.equal(t.nguon.some((n) => n.loai === 'bai-minh'), false);
   const coLink = trangNhip({ ma: 'fb-b', ten: 'B', url: 'https://www.facebook.com/b', nguon: [] }, { tran: { ghe: 50 } });
   assert.equal(coLink.nguon.some((n) => n.loai === 'bai-minh'), true);
+});
+
+test('sauLuotNhip: Trang chưa vào nhóm thì bỏ nguồn cả ngày, không tính lỗi liên tiếp', () => {
+  assert.deepEqual(sauLuotNhip({ ghe: 0, loi: 1, chuaVaoNhom: true }, 2), { phut: 24 * 60, loiLienTiep: 2 });
+  assert.deepEqual(sauLuotNhip({ ghe: 0, loi: 1 }, 1), { phut: 90, loiLienTiep: 2 });
+  assert.deepEqual(sauLuotNhip({ ghe: 2, loi: 1 }, 2), { phut: 0, loiLienTiep: 0 });
+  assert.deepEqual(sauLuotNhip({ ghe: 0, loi: 0 }, 1), { phut: 90, loiLienTiep: 1 });
+  assert.deepEqual(sauLuotNhip({ boQua: 'Trang đang có lượt khác', ghe: 0, loi: 0 }, 1), { phut: 5, loiLienTiep: 1 });
+  assert.deepEqual(sauLuotNhip({ boQua: 'hết hạn mức ghé', ghe: 0, loi: 0 }, 0), { phut: 24 * 60, loiLienTiep: 0 });
+  assert.deepEqual(sauLuotNhip({ boQua: 'Trang đang tạm dừng', ghe: 0, loi: 0 }, 0), { phut: 60, loiLienTiep: 0 });
+  assert.deepEqual(sauLuotNhip({ boQua: 'ngoài giờ', ghe: 0, loi: 0 }, 0), { phut: 30, loiLienTiep: 0 });
 });
