@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { DATA, docCauHinh, layTrang, ghi, baoZalo } from './lib/chung.mjs';
 import { docSo, ghiSo, tamDung, dangTamDung, chuanHoaNguoi } from './lib/so-ghi.mjs';
 import { layNguon, hanMuc, khongGheLai } from './lib/nguon.mjs';
-import { dangChay, giuKhoa, nhaKhoa } from './lib/khoa-chay.mjs';
+import { dangBan, giuKhoa, nhaKhoa } from './lib/khoa-chay.mjs';
 import { moTrinhDuyet, kiemBiChan } from './lib/trinh-duyet.mjs';
 import { moBai, luotBangTin, khoaBai, thaCamXuc, binhLuan, docNhanOSoan } from './lib/bang-tin.mjs';
 import { kiemCau } from './lib/cham-bai.mjs';
@@ -67,11 +67,11 @@ function linkFacebook(url) {
 /** Mở Chrome bằng hồ sơ của Trang, giữ khoá suốt lúc làm; bận → DANG_BAN. Bị chặn / sai danh tính xử lý như lượt thường. */
 async function voiChrome(cfg, trang, viec, { thu }, fn) {
   const ma = trang.ma;
-  const ban = dangChay(ma);
-  if (ban) throw new Error(`DANG_BAN: ${ban.viec} từ ${ban.tu}`);
+  const ban = dangBan(ma);
+  if (ban) throw new Error(`DANG_BAN: ${ban.ma} ${ban.viec} từ ${ban.tu}`);
   if (!giuKhoa(ma, `mcp ${viec}`)) {
-    const d = dangChay(ma);
-    throw new Error(`DANG_BAN: ${d?.viec} từ ${d?.tu}`);
+    const d = dangBan(ma);
+    throw new Error(`DANG_BAN: ${d?.ma} ${d?.viec} từ ${d?.tu}`);
   }
   let ctx, page;
   try {
@@ -250,8 +250,8 @@ may.registerTool(
       chayThu = !q.lamThat;
       if (chayThu) ghiChu = 'Chưa có xac_nhan: true nên chỉ chạy thử.';
     }
-    const ban = dangChay(ma);
-    if (ban) return loi(`DANG_BAN: ${ban.viec} từ ${ban.tu}`);
+    const ban = dangBan(ma);
+    if (ban) return loi(`DANG_BAN: ${ban.ma} ${ban.viec} từ ${ban.tu}`);
     const maViec = taoViec(ma, nguon, { thu: chayThu });
     ghi(`${nhanNhatKy(ma, nguon || 'moi-nguon', { nhan: 'mcp', thu: chayThu })} bắt đầu lượt nền ${maViec}`);
     return chu({ ma_viec: maViec, thu: chayThu, ghiChu: ghiChu || undefined, goiY: 'gọi ket_qua_viec sau vài phút' });

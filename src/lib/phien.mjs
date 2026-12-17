@@ -2,7 +2,7 @@
 // bắt BI_CHAN / SAI_DANH_TINH; hết phiên (bị đẩy ra trang đăng nhập) thì tự lấy lại đăng nhập từ Firefox. Phần việc riêng của từng loại nguồn nằm ở src/nguon/<loại>.mjs (hàm chay(phien)).
 import { ghi, trongGioHoatDong, baoZalo } from './chung.mjs';
 import { moTrinhDuyet } from './trinh-duyet.mjs';
-import { giuKhoa, nhaKhoa, dangChay } from './khoa-chay.mjs';
+import { giuKhoa, nhaKhoa, dangBan } from './khoa-chay.mjs';
 import { docSo, ghiSo, tamDung, dangTamDung } from './so-ghi.mjs';
 import { hanMuc, conViec } from './nguon.mjs';
 import { laHetPhien, xuLyHetPhien } from './firefox.mjs';
@@ -42,8 +42,8 @@ export async function chayNguon(cfg, trang, nguon, { thu = false, coGiaoDien = f
   if (!thu && !conViec(nguon, han)) return bo('đã đủ hạn mức hôm nay');
 
   if (!giuKhoa(ma, `${thu ? 'thử' : 'thật'} ${nguon.id}`)) {
-    const d = dangChay(ma);
-    return bo(`Trang đang có lượt khác chạy (${d?.viec}, từ ${d?.tu})`);
+    const d = dangBan(ma);
+    return bo(`Trang đang có lượt khác chạy (${d?.ma && d.ma !== ma ? `${d.ma} cùng tài khoản: ` : ''}${d?.viec}, từ ${d?.tu})`);
   }
   let ctx, page;
   try {

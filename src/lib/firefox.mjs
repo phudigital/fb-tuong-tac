@@ -160,7 +160,7 @@ export async function layDangNhapFirefox(cfg, trang, { hoSo } = {}) {
   const ds = docCookieFirefox(hs, { ngan });
   if (!coDangNhap(ds)) throw new Error(`Firefox (ngăn ${cfg.firefox?.ngan || 'mặc định'}) chưa đăng nhập Facebook`);
 
-  if (!giuKhoa(ma, 'lấy đăng nhập từ Firefox')) throw new Error(`Trang đang có lượt khác chạy (${dangChay(ma)?.viec}) — thử lại sau`);
+  if (!giuKhoa(ma, 'lấy đăng nhập từ Firefox', { chiTrang: true })) throw new Error(`Trang đang có lượt khác chạy (${dangChay(ma)?.viec}) — thử lại sau`);
   let ctx;
   try {
     let page;

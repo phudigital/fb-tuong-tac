@@ -11,7 +11,7 @@ if (!ma) {
   process.exit(1);
 }
 const trang = layTrang(docCauHinh(), ma);
-if (!giuKhoa(ma, 'đăng nhập')) {
+if (!giuKhoa(ma, 'đăng nhập', { chiTrang: true })) {
   console.error(`Trang đang có lượt khác chạy (${dangChay(ma)?.viec}). Chờ lượt đó xong rồi mở lại.`);
   process.exit(2);
 }

@@ -9,6 +9,7 @@ import path from 'node:path';
 import { DATA, docCauHinh, layTrang, ghi, ngu, ngayVN, phutVN, trongGioHoatDong, baoZalo } from './lib/chung.mjs';
 import { layNguon } from './lib/nguon.mjs';
 import { chayNguon } from './lib/phien.mjs';
+import { dangBan } from './lib/khoa-chay.mjs';
 import { docThamSoBL, trangBinhLuan, dsViecBL, oGio, soBinhLuanLuot, chonViecBL, phutNguoiSauLuot, choSauLuotBL, loiLienTiepSau } from './lib/nhip-binh-luan.mjs';
 
 const ts = docThamSoBL(process.argv.slice(2));
@@ -76,6 +77,11 @@ while (Date.now() < DEN && ngayVN() === NGAY) {
   }
   const gio = String(Math.floor(phutVN() / 60));
   const ds = dsViecBL(cfg, ts);
+  if (ds.length && ds.every((x) => dangBan(x.split('|')[0]))) {
+    // Mọi Trang đều đang bận / tài khoản đang có lượt khác (vd. bộ chạy nhịp) — chờ ngắn, không đốt lượt.
+    await choDen(Date.now() + PHUT);
+    continue;
+  }
   const conCho = (ma) => soBinhLuanLuot(oGio(st, gio, ma, boc), ts.toiDaLuot) > 0;
   const chon = chonViecBL(ds, st, Date.now(), conCho);
   if (!chon) {

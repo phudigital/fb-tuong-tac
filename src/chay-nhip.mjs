@@ -9,7 +9,7 @@ import path from 'node:path';
 import { DATA, docCauHinh, layTrang, ghi, ngu, ngayVN, phutVN, trongGioHoatDong, baoZalo } from './lib/chung.mjs';
 import { layNguon } from './lib/nguon.mjs';
 import { chayNguon } from './lib/phien.mjs';
-import { dangChay } from './lib/khoa-chay.mjs';
+import { dangBan } from './lib/khoa-chay.mjs';
 import { docThamSo, trangNhip, phutNghi, lanNghiDenHan, soNguoiLuot, choSauLuot, chonViec, sauLuotNhip, viecCanNguoi } from './lib/nhip.mjs';
 
 const ts = docThamSo(process.argv.slice(2));
@@ -105,10 +105,10 @@ while (Date.now() < DEN && ngayVN() === NGAY) {
     continue;
   }
   const viec = dsViec(cfg);
-  const ban = new Set(viec.map((x) => x.split('|')[0]).filter((ma) => dangChay(ma)));
+  const ban = new Set(viec.map((x) => x.split('|')[0]).filter((ma) => dangBan(ma)));
   const chon = chonViec(viec, st, Date.now(), ban);
   if (!chon && ban.size && chonViec(viec, st, Date.now())) {
-    // Còn việc, nhưng chỉ ở Trang đang có lượt khác (vd. bộ bình luận) — chờ ngắn rồi thử lại, không đốt lượt.
+    // Còn việc, nhưng chỉ ở Trang đang bận / tài khoản đang bận (vd. bộ bình luận) — chờ ngắn rồi thử lại, không đốt lượt.
     await choDen(Date.now() + 2 * PHUT);
     continue;
   }

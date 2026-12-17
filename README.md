@@ -122,6 +122,7 @@ vẫn qua bộ lọc câu và kiểm "dưới tên Trang"; không thả / bình 
 - Bị đăng xuất → thử lấy lại đăng nhập từ Firefox (tối đa 6 giờ một lần); không được thì tạm dừng 24 giờ và báo Zalo.
 - Bỏ quảng cáo, bài đã thả cảm xúc, bài đã xử lý; nghỉ 40–110 giây sau mỗi bình luận; có trần mỗi lượt và mỗi ngày.
 - Mỗi hồ sơ Chrome chỉ chạy một việc một lúc (khoá `dang-chay-<mã>.json`).
+- Các Trang chung một tài khoản Facebook chỉ một Trang hoạt động mỗi lúc (khoá `khoa-tai-khoan-<tk>.json`); Trang khác chờ tới lượt. Tài khoản lấy từ trường `taiKhoan` của Trang, mặc định `chung` (mọi Trang cùng một tài khoản). Đăng nhập chỉ xét khoá của chính Trang.
 
 Tự động hoá tài khoản có thể trái điều khoản của Facebook. Hãy để hạn mức thấp và tự chịu trách nhiệm khi dùng.
 
