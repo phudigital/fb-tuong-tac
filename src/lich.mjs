@@ -1,7 +1,10 @@
-// Tiến trình chạy nền: mỗi nguồn của mỗi Trang chạy theo lịch riêng (giờ VN), lệch ngẫu nhiên 0–12 phút.
+// Tiến trình chạy nền. Mặc định chạy theo nhịp (lich-nhip.mjs): 06:00–18:00 nguồn nào chậm hơn kỳ vọng thì chạy,
+// tối chỉ bù phần thiếu. Tắt nhịp (lichNhip.bat=false) → mỗi nguồn chạy theo mốc giờ riêng, lệch ngẫu nhiên 0–12 phút.
 // Chạy lần lượt (mỗi hồ sơ Chrome chỉ mở được một lần). Đọc lại config mỗi vòng.
 import { docCauHinh, ghi, ngu, ngayVN, baoZalo } from './lib/chung.mjs';
 import { mocDenHan, docDaChay, ghiDaChay } from './lib/lich-moc.mjs';
+import { cauHinhNhip, chonViec, sauLuot, docNhip, ghiNhip } from './lib/lich-nhip.mjs';
+import { docSo } from './lib/so-ghi.mjs';
 import { chayNguon } from './lib/phien.mjs';
 import { donRacMoiNgay } from './lib/don-rac.mjs';
 
@@ -21,6 +24,11 @@ while (true) {
   } catch (e) {
     ghi(`[lich] lỗi đọc cấu hình: ${e.message}`);
     await ngu(10 * 60_000);
+    continue;
+  }
+  if (cauHinhNhip(cfg).bat !== false) {
+    await luotNhip(cfg);
+    await ngu(60_000);
     continue;
   }
   const denHan = mocDenHan(cfg, new Date(), daChay, lech);
@@ -47,4 +55,40 @@ while (true) {
   for (const k of daChay) if (!k.startsWith(`${hom}|`)) daChay.delete(k);
   for (const k of lech.keys()) if (!k.startsWith(hom)) lech.delete(k);
   await ngu(60_000);
+}
+
+/** Một vòng theo nhịp: chọn nguồn chậm nhất (nếu có), chạy, ghi kết quả để tính lượt kế / bù. */
+async function luotNhip(cfg) {
+  let st, viec;
+  try {
+    st = docNhip();
+    viec = chonViec(cfg, new Date(), st, docSo());
+  } catch (e) {
+    ghi(`[lich] lỗi tính nhịp: ${e.message}`);
+    return;
+  }
+  if (!viec) return;
+  const { trang, nguon, lyDo } = viec;
+  ghi(`[lich] ${trang.ma} ${nguon.id}: ${lyDo}`);
+  let tom;
+  try {
+    tom = await chayNguon(cfg, trang, nguon);
+  } catch (e) {
+    ghi(`[lich] ${trang.ma} ${nguon.id} lỗi: ${e.message}`);
+    await baoZalo(cfg, `${trang.ten} (${nguon.ten || nguon.id}): lượt lỗi: ${e.message}`, { muc: 'error', khoa: `xkfb-${trang.ma}-loi` });
+    tom = { camXuc: 0, binhLuan: 0, ghe: 0, loi: 1 };
+  }
+  try {
+    const { dungHomNay } = sauLuot(st, cfg, trang, nguon, tom, new Date());
+    ghiNhip(st);
+    if (dungHomNay) {
+      const n = cauHinhNhip(cfg).rongToiDa;
+      ghi(`[lich] ${trang.ma} ${nguon.id}: ${n} lượt liền không tương tác được — dừng nguồn này hết hôm nay`);
+      await baoZalo(cfg, `${trang.ten} (${nguon.ten || nguon.id}): ${n} lượt liền không tương tác được — đã dừng nguồn này tới hết hôm nay. Xem Nhật ký và thư mục lỗi.`, {
+        muc: 'warn', khoa: `xkfb-${trang.ma}-${nguon.id}-rong`,
+      });
+    }
+  } catch (e) {
+    ghi(`[lich] không ghi được trạng thái nhịp: ${e.message}`);
+  }
 }

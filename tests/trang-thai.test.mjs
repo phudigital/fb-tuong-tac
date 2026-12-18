@@ -61,10 +61,27 @@ test('trangThai: mỗi nguồn có số hôm nay, tối đa, cảnh báo gần n
   assert.equal(nh.ten, 'Nhóm Một');
   assert.equal(nh.cheDo, 'ca-hai');
   assert.match(nh.canhBao, /^TRANG_CHUA_VAO_NHOM/);
-  assert.equal(nh.keTiep, null);
+  // theo nhịp: nguồn không có mốc giờ vẫn có lượt kế / lý do
+  assert.equal(typeof nh.lyDoKeTiep, 'string');
+  assert.equal(nh.luotVua, null);
   assert.equal(bm.bat, false);
   assert.equal(bm.keTiep, null);
+  assert.equal(bm.lyDoKeTiep, 'tắt');
   assert.match(bm.canhBao, /^SO_NGOAI/);
+});
+
+test('trangThai: theo nhịp có mô tả nhịp, lượt vừa lấy từ lich-nhip.json, lượt kế của Trang kèm tên nguồn', () => {
+  fs.writeFileSync(path.join(TMP, 'lich-nhip.json'), JSON.stringify({
+    ngay: new Date(now.getTime() + 7 * 3600_000).toISOString().slice(0, 10), chungSom: null,
+    nguon: { 'fb-a|bang-tin': { rong: 1, lanCuoi: { ts: ts(5), camXuc: 0, binhLuan: 0, ghe: 0, loi: 6 } } },
+  }));
+  const tt = trangThai();
+  assert.match(tt.nhip, /nhịp/);
+  const a = tt.trang.find((t) => t.ma === 'fb-a');
+  assert.equal(a.nguon[0].luotVua.loi, 6);
+  assert.equal(a.luotVua.tenNguon, 'bang-tin');
+  assert.equal(typeof a.lyDoKeTiep, 'string');
+  fs.rmSync(path.join(TMP, 'lich-nhip.json'));
 });
 
 test('trangThai: Trang cũ không có nguon → một nguồn bang-tin, các trường cũ giữ nguyên', () => {
