@@ -3,12 +3,18 @@
 import { docCauHinh, ghi, ngu, ngayVN, baoZalo } from './lib/chung.mjs';
 import { mocDenHan, docDaChay, ghiDaChay } from './lib/lich-moc.mjs';
 import { chayNguon } from './lib/phien.mjs';
+import { donRacMoiNgay } from './lib/don-rac.mjs';
 
 const daChay = docDaChay(); // "<ngày>|<mã>|<nguồn>|<HH:MM>" — giữ qua lần khởi động lại
 const lech = new Map(); // lệch phút ngẫu nhiên cố định cho từng mốc trong ngày
 
 ghi('[lich] bắt đầu');
 while (true) {
+  try {
+    donRacMoiNgay(); // tối đa mỗi 24 giờ một lần
+  } catch (e) {
+    ghi(`[don-rac] lỗi: ${e.message}`);
+  }
   let cfg;
   try {
     cfg = docCauHinh();

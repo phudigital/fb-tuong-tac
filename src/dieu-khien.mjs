@@ -5,6 +5,7 @@
 //   node src/dieu-khien.mjs bat <ma> | tat <ma>   bật / tắt Trang trong lịch (ghi vào data/config.json)
 //   node src/dieu-khien.mjs thu-ai                gọi thử AI bằng khoá trong cấu hình
 //   node src/dieu-khien.mjs kiem-dang-nhap [ma]   kiểm đăng nhập (Chrome ẩn, chỉ đọc), in JSON [{ma,ten,kq,chiTiet}]
+//   node src/dieu-khien.mjs don-rac               dọn nhật ký / tệp tạm cũ ngay, in JSON {truoc,sau,chiTiet}
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -14,6 +15,7 @@ import { dangChay } from './lib/khoa-chay.mjs';
 import { goiAI } from './lib/cham-bai.mjs';
 import { dsNguon, tranNgay } from './lib/nguon.mjs';
 import { docDangNhap, tinhDangNhap, kiemDangNhap } from './lib/dang-nhap-tt.mjs';
+import { donRac, ghiKetQua } from './lib/don-rac.mjs';
 
 function mocKeTiep(lich, bay = phutVN()) {
   const ds = (lich || []).map((m) => [m, doiPhut(m)]).sort((a, b) => a[1] - b[1]);
@@ -123,6 +125,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         console.error(`AI lỗi: ${e.message}`);
         process.exit(1);
       }
+      break;
+    }
+    case 'don-rac': {
+      const kq = donRac();
+      ghiKetQua(kq, 'dọn tay');
+      console.log(JSON.stringify(kq));
       break;
     }
     case 'kiem-dang-nhap': {

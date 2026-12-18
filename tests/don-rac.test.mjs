@@ -1,0 +1,93 @@
+// Dọn rác: cắt nhật ký / sổ ghi theo ngày, xoá tệp tạm cũ, cắt log dịch vụ; không đụng cấu hình / hồ sơ.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'xkfb-donrac-'));
+process.env.XKFB_DATA = DATA;
+const { locNhatKy, locSoGhi, catDuoi, catTep, donRac, donRacMoiNgay, GIU } = await import('../src/lib/don-rac.mjs');
+
+const NOW = new Date('2026-12-18T10:00:00Z');
+const truoc = (ngay) => new Date(NOW - ngay * 86400_000);
+const iso = (ngay) => truoc(ngay).toISOString();
+
+test('GIU: số ngày / byte giữ đúng thiết kế', () => {
+  assert.deepEqual(GIU, { nhatKyNgay: 30, soGhiNgay: 60, tamNgay: 14, loiNgay: 7, logByte: 1_048_576 });
+});
+
+test('locNhatKy: bỏ dòng cũ hơn mốc, dòng tiếp nối (không có thời gian) theo dòng trước nó', () => {
+  const t = [`tiếp nối ở đầu tệp`, `[${iso(31)}] cũ`, `  dòng tiếp của cũ`, `[${iso(29)}] mới`, `  dòng tiếp của mới`, ''].join('\n');
+  assert.equal(locNhatKy(t, iso(30)), [`tiếp nối ở đầu tệp`, `[${iso(29)}] mới`, `  dòng tiếp của mới`, ''].join('\n'));
+});
+
+test('locSoGhi: bỏ dòng ts cũ, giữ dòng hỏng / không có ts', () => {
+  const t = [JSON.stringify({ ts: iso(61), loai: 'a' }), '{hỏng', JSON.stringify({ ts: iso(59), loai: 'b' }), JSON.stringify({ loai: 'c' }), ''].join('\n');
+  assert.equal(locSoGhi(t, iso(60)), ['{hỏng', JSON.stringify({ ts: iso(59), loai: 'b' }), JSON.stringify({ loai: 'c' }), ''].join('\n'));
+});
+
+test('catDuoi: giữ phần cuối ≤ số byte, không cắt giữa dòng', () => {
+  const t = 'dòng một\ndòng hai\ndòng ba\n';
+  const r = catDuoi(t, 15);
+  assert.ok(Buffer.byteLength(r) <= 15);
+  assert.equal(r, 'dòng ba\n');
+  assert.equal(catDuoi(t, 1000), t);
+});
+
+test('catTep: tệp bị ghi thêm trong lúc lọc → đọc lại, dòng mới không mất', () => {
+  const f = path.join(DATA, 'thu-cat.log');
+  fs.writeFileSync(f, 'cũ\ngiữ\n');
+  let lan = 0;
+  catTep(f, (txt) => {
+    if (lan++ === 0) fs.appendFileSync(f, 'mới thêm\n');
+    return txt.split('\n').filter((d) => d !== 'cũ').join('\n');
+  });
+  assert.equal(fs.readFileSync(f, 'utf8'), 'giữ\nmới thêm\n');
+  assert.equal(catTep(path.join(DATA, 'khong-co.log'), (x) => x), 0);
+});
+
+function tao(rel, noiDung, ngayCu = 0) {
+  const p = path.join(DATA, rel);
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, noiDung);
+  if (ngayCu) fs.utimesSync(p, truoc(ngayCu), truoc(ngayCu));
+  return p;
+}
+
+test('donRac: áp hạn giữ, không đụng cấu hình / hồ sơ / tạm dừng', () => {
+  tao('config.json', '{"trang":[]}', 400);
+  tao('tam-dung.json', '{}', 400);
+  tao('ho-so/fb-a/Default/Cookies', 'c', 400);
+  tao('dang-nhap.json', '{}', 400);
+  tao('chay.log', `[${iso(40)}] cũ\n[${iso(1)}] mới\n`);
+  tao('so-ghi.jsonl', `${JSON.stringify({ ts: iso(90) })}\n${JSON.stringify({ ts: iso(2) })}\n`);
+  tao('thu/cu.json', 'x', 15);
+  tao('thu/moi.json', 'x', 13);
+  tao('viec/cu.json', 'x', 20);
+  tao('loi/cu.jpg', 'x', 8);
+  tao('loi/moi.jpg', 'x', 6);
+  tao('nhip/2026-11-01.json', 'x');
+  tao('nhip/2026-11-01-binh-luan.json', 'x');
+  tao('nhip/2026-12-17.json', 'x');
+  tao('nhip/nhip-out.log', 'a'.repeat(100) + '\n' + 'b\n'.repeat(1_100_000));
+  tao('lich-out.log', 'ngắn\n');
+
+  const kq = donRac({ now: NOW });
+  const co = (rel) => fs.existsSync(path.join(DATA, rel));
+  for (const rel of ['config.json', 'tam-dung.json', 'ho-so/fb-a/Default/Cookies', 'dang-nhap.json', 'thu/moi.json', 'loi/moi.jpg', 'nhip/2026-12-17.json', 'lich-out.log']) assert.ok(co(rel), `giữ ${rel}`);
+  for (const rel of ['thu/cu.json', 'viec/cu.json', 'loi/cu.jpg', 'nhip/2026-11-01.json', 'nhip/2026-11-01-binh-luan.json']) assert.ok(!co(rel), `xoá ${rel}`);
+  assert.equal(fs.readFileSync(path.join(DATA, 'chay.log'), 'utf8'), `[${iso(1)}] mới\n`);
+  assert.equal(fs.readFileSync(path.join(DATA, 'so-ghi.jsonl'), 'utf8'), `${JSON.stringify({ ts: iso(2) })}\n`);
+  assert.ok(fs.statSync(path.join(DATA, 'nhip/nhip-out.log')).size <= 1_048_576);
+  assert.ok(kq.truoc > kq.sau, 'dung lượng giảm');
+  assert.ok(kq.chiTiet.length > 0);
+});
+
+test('donRacMoiNgay: chạy một lần mỗi 24 giờ, ghi dòng [don-rac] vào nhật ký', () => {
+  fs.rmSync(path.join(DATA, '.don-rac.json'), { force: true });
+  assert.ok(donRacMoiNgay({ now: NOW }));
+  assert.equal(donRacMoiNgay({ now: new Date(+NOW + 3600_000) }), null);
+  assert.ok(donRacMoiNgay({ now: new Date(+NOW + 25 * 3600_000) }));
+  assert.match(fs.readFileSync(path.join(DATA, 'chay.log'), 'utf8'), /\[don-rac\]/);
+});
