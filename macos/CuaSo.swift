@@ -274,8 +274,9 @@ struct ManNhatKy: View {
         }
     }
 
+    /// Mới nhất lên đầu.
     var dsLoc: [DongNhatKy] {
-        kho.nhatKy.filter { d in
+        kho.nhatKy.reversed().filter { d in
             (loc == .tatCa || d.loai == loc) &&
             (trang == "__tat_ca" || d.ma == trang) &&
             (nguon == "__tat_ca" || (d.nguon ?? "bang-tin") == nguon || d.nguon == "mcp→" + nguon) &&
@@ -303,7 +304,7 @@ struct ManNhatKy: View {
                 }
                 .frame(maxWidth: 260)
                 TextField("Tìm…", text: $tim).textFieldStyle(.roundedBorder).frame(minWidth: 120)
-                Toggle("Tự cuộn", isOn: $tuCuon).toggleStyle(.checkbox)
+                Toggle("Tự về đầu", isOn: $tuCuon).toggleStyle(.checkbox)
                 Menu {
                     Button("Mở chay.log trong Console") { MoiTruong.moTep(MoiTruong.tepNhatKy, ung: "Console") }
                     Button("Mở lich-err.log (lỗi dịch vụ)") { MoiTruong.moTep(MoiTruong.thuMucDuLieu + "/lich-err.log", ung: "Console") }
@@ -317,13 +318,13 @@ struct ManNhatKy: View {
                 List(dsLoc) { d in DongView(d: d, ten: kho.tenTrang).id(d.id) }
                     .listStyle(.plain)
                     .onChange(of: kho.nhatKy.last?.noiDung) { _ in
-                        if tuCuon, let cuoi = dsLoc.last { cuon.scrollTo(cuoi.id, anchor: .bottom) }
+                        if tuCuon, let dau = dsLoc.first { cuon.scrollTo(dau.id, anchor: .top) }
                     }
-                    .onAppear { if let cuoi = dsLoc.last { cuon.scrollTo(cuoi.id, anchor: .bottom) } }
+                    .onAppear { if let dau = dsLoc.first { cuon.scrollTo(dau.id, anchor: .top) } }
             }
             Divider()
             HStack {
-                Text("\(dsLoc.count) dòng (tối đa 3.000 dòng cuối)").font(.caption).foregroundStyle(.secondary)
+                Text("\(dsLoc.count) dòng, mới nhất ở trên (tối đa 3.000 dòng cuối)").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Circle().fill(.green).frame(width: 6, height: 6)
                 Text("Trực tiếp — đọc lại mỗi 3 giây").font(.caption).foregroundStyle(.secondary)
