@@ -190,6 +190,7 @@ export async function layDangNhapFirefox(cfg, trang, { hoSo } = {}) {
       if (!dung) throw new Error(`Sau khi chuyển, Facebook mở ${url.split('?')[0]} — không phải ${trang.url || 'Trang'}`);
       if (trang.idTrang !== idTrang) ghiCauHinh((c) => (layTrang(c, ma).idTrang = idTrang));
       ghi(`[firefox] ${ma}: đã lấy đăng nhập từ Firefox (ngăn ${cfg.firefox?.ngan || 'mặc định'}) → ${url.split('?')[0]}`);
+      (await import('./dang-nhap-tt.mjs')).ghiDangNhap(ma, 'tot', '', 'Firefox');
       return { url, idTrang };
     } catch (e) {
       await nap(cu).catch(() => {}); // trả lại phiên cũ của hồ sơ

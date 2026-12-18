@@ -94,3 +94,8 @@ test('dieu-khien cua-so bat|tat: đổi headless trong cấu hình', async () =>
   chay('cua-so', 'tat');
   assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).headless, true);
 });
+
+test('trangThai: mỗi Trang có dangNhap (chưa có Cookies → chua)', () => {
+  const c = trangThai().trang.find((t) => t.ma === 'fb-cu');
+  assert.deepEqual(c.dangNhap, { tinhTrang: 'chua' });
+});

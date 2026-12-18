@@ -6,6 +6,7 @@ import { giuKhoa, nhaKhoa, dangBan } from './khoa-chay.mjs';
 import { docSo, ghiSo, tamDung, dangTamDung } from './so-ghi.mjs';
 import { hanMuc, conViec } from './nguon.mjs';
 import { laHetPhien, xuLyHetPhien } from './firefox.mjs';
+import { ghiDangNhap, phanLoaiLoi } from './dang-nhap-tt.mjs';
 import * as bangTin from '../nguon/bang-tin.mjs';
 import * as baiMinh from '../nguon/bai-minh.mjs';
 import * as nhomFeed from '../nguon/nhom-feed.mjs';
@@ -61,11 +62,14 @@ export async function chayNguon(cfg, trang, nguon, { thu = false, coGiaoDien = f
     },
   };
   let hetPhien = null;
+  let loaiDN = null;
   try {
     await chay(phien);
   } catch (e) {
     tom.loi++;
     ghi(`${tag} lượt hỏng: ${e.message}`);
+    loaiDN = phanLoaiLoi(e.message);
+    if (!thu && loaiDN) ghiDangNhap(ma, loaiDN, e.message, 'lượt chạy');
     if (!thu && laHetPhien(e.message)) {
       hetPhien = e.message; // xử lý sau khi đóng Chrome + nhả khoá (lấy đăng nhập cần chính hồ sơ này)
     } else if (/BI_CHAN|SAI_DANH_TINH/.test(e.message)) {
@@ -80,6 +84,7 @@ export async function chayNguon(cfg, trang, nguon, { thu = false, coGiaoDien = f
     await ctx.close().catch(() => {});
     nhaKhoa(ma);
   }
+  if (!thu && !loaiDN && tom.camXuc + tom.binhLuan + tom.ghe > 0) ghiDangNhap(ma, 'tot', '', 'lượt chạy');
   if (hetPhien) await xuLyHetPhien(cfg, trang, hetPhien);
   ghi(`${tag} xong lượt: ${tom.camXuc} cảm xúc, ${tom.binhLuan} bình luận, ${tom.ghe} ghé, ${tom.loi} lỗi`);
   return tom;

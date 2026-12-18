@@ -4,6 +4,7 @@
 //   node src/dieu-khien.mjs bo-tam-dung <ma>
 //   node src/dieu-khien.mjs bat <ma> | tat <ma>   bật / tắt Trang trong lịch (ghi vào data/config.json)
 //   node src/dieu-khien.mjs thu-ai                gọi thử AI bằng khoá trong cấu hình
+//   node src/dieu-khien.mjs kiem-dang-nhap [ma]   kiểm đăng nhập (Chrome ẩn, chỉ đọc), in JSON [{ma,ten,kq,chiTiet}]
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -12,6 +13,7 @@ import { docSo, demHomNay, dangTamDung, tamDung, boTamDung } from './lib/so-ghi.
 import { dangChay } from './lib/khoa-chay.mjs';
 import { goiAI } from './lib/cham-bai.mjs';
 import { dsNguon, tranNgay } from './lib/nguon.mjs';
+import { docDangNhap, tinhDangNhap, kiemDangNhap } from './lib/dang-nhap-tt.mjs';
 
 function mocKeTiep(lich, bay = phutVN()) {
   const ds = (lich || []).map((m) => [m, doiPhut(m)]).sort((a, b) => a[1] - b[1]);
@@ -43,6 +45,7 @@ export function trangThai() {
   const cfg = docCauHinh();
   const so = docSo();
   const hom = ngayVN();
+  const dangNhap = docDangNhap();
   const ganNhat = (t) => so.filter((x) => x.trang === t.ma && (x.loai === 'cam_xuc' || x.loai === 'binh_luan')).at(-1);
   return {
     gioHoatDong: `${cfg.gioHoatDong?.batDau ?? '06:30'}–${cfg.gioHoatDong?.ketThuc ?? '22:00'}`,
@@ -73,6 +76,7 @@ export function trangThai() {
         tamDung: dangTamDung(t.ma),
         dangChay: dangChay(t.ma),
         coHoSo: fs.existsSync(path.join(DATA, 'ho-so', t.ma, 'Default', 'Cookies')),
+        dangNhap: tinhDangNhap({ coHoSo: fs.existsSync(path.join(DATA, 'ho-so', t.ma, 'Default', 'Cookies')), banGhi: dangNhap[t.ma] }),
         ganNhat: ganNhat(t) ? { ts: ganNhat(t).ts, loai: ganNhat(t).loai, tacGia: ganNhat(t).tacGia } : null,
         binhLuanGanDay: so
           .filter((x) => x.trang === t.ma && x.loai === 'binh_luan')
@@ -121,8 +125,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       }
       break;
     }
+    case 'kiem-dang-nhap': {
+      const cfg = docCauHinh();
+      const ds = ma ? [layTrang(cfg, ma)] : cfg.trang;
+      const ra = [];
+      for (const t of ds) ra.push({ ma: t.ma, ten: t.ten, ...(await kiemDangNhap(cfg, t)) });
+      console.log(JSON.stringify(ra));
+      break;
+    }
     default:
-      console.error('Lệnh: trang-thai | tam-dung <ma> <giờ> | bo-tam-dung <ma> | bat <ma> | tat <ma> | thu-ai');
+      console.error('Lệnh: trang-thai | kiem-dang-nhap [ma] | don-rac | tam-dung <ma> <giờ> | bo-tam-dung <ma> | bat <ma> | tat <ma> | thu-ai');
       process.exit(1);
   }
 }
