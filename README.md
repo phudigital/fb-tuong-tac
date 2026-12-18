@@ -27,14 +27,45 @@ App tự cài 2 dịch vụ nền (launchd): `vn.pdl.xay-kenh-facebook` chạy l
 - **Thanh menu** (👍, ⟳ khi đang chạy, ⚠ khi cần xử lý): số cảm xúc / bình luận hôm nay, lượt kế tiếp, Chạy ngay,
   Chạy thử, Tạm dừng, Bật/Tắt khỏi lịch, Lấy đăng nhập từ Firefox, Đăng nhập lại, bình luận gần đây.
 - **Cửa sổ** (bấm "Mở Xây Kênh Facebook…"):
-  - *Tổng quan*: tình trạng từng Trang, hạn mức hôm nay, việc cần xử lý.
-  - *Nhật ký*: xem trực tiếp, lọc theo loại (bình luận / cảm xúc / lỗi / chạy thử) và theo Trang, tìm chữ.
+  - *Tổng quan*: tình trạng từng Trang, hạn mức hôm nay, việc cần xử lý; dòng **Đăng nhập: x/y Trang tốt** với nút
+    **Kiểm đăng nhập** (xem mục dưới).
+  - *Nhật ký*: xem trực tiếp (dòng mới nhất ở trên), lọc theo loại (bình luận / cảm xúc / lỗi / chạy thử) và theo Trang,
+    tìm chữ; nút ⋯ → **Dọn rác ngay…**.
   - *Hoạt động*: bảng mọi cảm xúc, bình luận, lỗi; bấm đúp để mở bài.
   - *Cấu hình*: sửa mọi tuỳ chọn, thử khoá AI.
   - *Cập nhật*: kiểm và cài bản mới từ GitHub (tự kiểm khi mở app và mỗi 6 giờ).
 
 Dữ liệu (cấu hình có khoá AI, hồ sơ đăng nhập Chrome, sổ ghi, nhật ký) nằm ở
 `~/Library/Application Support/Xay Kenh Facebook/` — cập nhật hay gỡ app đều không đụng tới.
+
+## Trạng thái đăng nhập
+
+Mỗi thẻ Trang có một dòng đăng nhập:
+
+- **Đăng nhập tốt** (xanh, kèm giờ): đã xác nhận trong 48 giờ qua — lượt chạy thật có tương tác, lấy từ Firefox thành
+  công, hoặc bấm **Kiểm**.
+- **Hết phiên / Facebook đòi xác minh / Không ở danh nghĩa Trang** (cam, kèm chi tiết): lần gần nhất hỏng vì lý do đó; có
+  nút **Lấy từ Firefox…** và **Đăng nhập lại…** ngay trên thẻ.
+- **Chưa đăng nhập** (đỏ): hồ sơ Chrome chưa có cookie. **Chưa kiểm đăng nhập** (xám): chưa có xác nhận nào trong 48 giờ.
+
+**Kiểm đăng nhập** mở Chrome ẩn từng Trang, vào `facebook.com/me` xem có bị đẩy ra trang đăng nhập / checkpoint và có ra
+đúng link Trang không — chỉ đọc, không tương tác; Trang đang chạy lượt thì bỏ qua. Dòng lệnh:
+`node src/dieu-khien.mjs kiem-dang-nhap [ma]`. Kết quả lưu ở `dang-nhap.json` trong thư mục dữ liệu.
+
+## Dọn rác
+
+Dịch vụ nền tự dọn mỗi ngày một lần (hoặc **Nhật ký → ⋯ → Dọn rác ngay…**, dòng lệnh `node src/dieu-khien.mjs don-rac`):
+
+| Gì | Giữ |
+|---|---|
+| `chay.log` (nhật ký) | 30 ngày |
+| `so-ghi.jsonl` (sổ hành động) | 60 ngày |
+| `thu/`, `viec/`, tệp theo ngày trong `nhip/` | 14 ngày |
+| `loi/` (dấu vết lỗi: ảnh + thông tin trang) | 7 ngày |
+| `*-out.log`, `*-err.log` (log dịch vụ) | 1 MB cuối |
+
+Không đụng cấu hình, hồ sơ đăng nhập (`ho-so/`), tạm dừng, lịch đã chạy, trạng thái đăng nhập, khoá đang chạy.
+Mỗi lần dọn ghi một dòng `[don-rac]` vào nhật ký (dung lượng trước → sau).
 
 ## Lấy đăng nhập từ Firefox
 
@@ -62,6 +93,7 @@ Mỗi Trang có danh sách **nguồn** (Cấu hình → Trang → Nguồn), mỗ
 |---|---|
 | `bang-tin` | Lướt bảng tin của Trang, thả cảm xúc + bình luận bài đáng tương tác (như bản 0.2). |
 | `nhom` | Vào một nhóm (Trang phải là thành viên). `cheDo`: `tuong-tac` (bình luận ngay trong nhóm), `ghe` (ghé trang những người bình luận trong nhóm), `ca-hai`. Chỉnh sâu: `sapXep`, `diemToiThieu`, `diemBinhLuan`, `chuDeUuTien`, `giongVan` riêng, `tuNe`, `baiToiDaNgay`, `gheTuBai`. Bình luận trong nhóm: `chiBinhLuan: true` (chỉ bình luận, không thả cảm xúc; số bài theo hạn bình luận), `kichBan` (danh sách câu mẫu — AI chọn mẫu hợp bài rồi viết lại theo chi tiết bài, không chép nguyên văn), `quyTac` (quy định riêng, chữ ≤ 1500 ký tự; không bỏ được các quy tắc an toàn: không link, số điện thoại, hashtag, quảng bá Trang). `tuongTacCheo: true` (nhóm giao lưu: chỉ chọn bài đang kêu gọi tương tác / theo dõi chéo, câu bình luận được mời giao lưu, tương tác lại với Trang; không nói đã theo dõi khi chưa làm; vẫn cấm link, số điện thoại, hashtag, mời nhắn tin). |
+| `nhom-feed` | Lướt `facebook.com/groups/feed` — bài mới từ mọi nhóm Trang đã tham gia. Chấm và bình luận như nguồn `nhom` (`diemToiThieu`, `diemBinhLuan`, `chuDeUuTien`, `giongVan`, `tuNe`, `baiToiDaNgay`, `chiBinhLuan`, `kichBan`, `quyTac`), tối đa `moiNhomLuot` bài mỗi nhóm một lượt (mặc định 2). Bài kêu gọi tương tác chéo cũng được bình luận. Từng bài kiểm ô soạn ghi "dưới tên <Trang>"; không ghi (Trang chưa vào nhóm đó) thì bỏ bài, không tạm dừng. |
 | `bai-minh` | Quét ~10 bài gần nhất của Trang, ghé trang người đã bình luận (thả cảm xúc + bình luận bài mới nhất của họ). |
 
 - **Ba tầng hạn mức:** mỗi lượt của nguồn → mỗi ngày của nguồn → **trần ngày của Trang** (`tranNgay`, tính chung mọi nguồn,
@@ -119,6 +151,7 @@ vẫn qua bộ lọc câu và kiểm "dưới tên Trang"; không thả / bình 
 - Gõ xong kiểm lại chữ trong ô; khác → xoá, không đăng.
 - Câu AI viết bị loại nếu có link, số điện thoại, email, hashtag, "inbox/zalo", hoặc dài quá 200 ký tự.
 - Facebook báo chặn / checkpoint → tạm dừng Trang 24 giờ. Không bao giờ vượt CAPTCHA.
+- Bảng tin không tìm lại được bài đang xử lý → lưu dấu vết (ảnh + vị trí cuộn) vào `loi/`; bài đầu tiên đã mất thì dừng lượt sớm.
 - Bị đăng xuất → thử lấy lại đăng nhập từ Firefox (tối đa 6 giờ một lần); không được thì tạm dừng 24 giờ và báo Zalo.
 - Bỏ quảng cáo, bài đã thả cảm xúc, bài đã xử lý; nghỉ 40–110 giây sau mỗi bình luận; có trần mỗi lượt và mỗi ngày.
 - Mỗi hồ sơ Chrome chỉ chạy một việc một lúc (khoá `dang-chay-<mã>.json`).
@@ -139,7 +172,7 @@ XKFB_DATA=./data node src/chay-nhip.mjs --den 22:00 --moi-gio 5-10 --moi-dot 20 
 # bộ bình luận tương tác chéo: mỗi Trang 3–5 bình luận/giờ, tối đa 2 câu mỗi lượt, xoay vòng Trang × nhóm
 XKFB_DATA=./data node src/chay-binh-luan.mjs --trang fb-a,fb-b --nhom https://www.facebook.com/groups/<id> --nhom … --moi-gio 3-5 --den 22:00
 #   ghé 5–10 người/giờ đến 22:00; cứ 20 người nghỉ 30 phút, mỗi lần nghỉ sau dài hơn 15 phút (thêm --nhom <url> để ghé người trong nhóm)
-node src/dieu-khien.mjs trang-thai | tam-dung <ma> 24 | bo-tam-dung <ma> | bat <ma> | tat <ma> | thu-ai
+node src/dieu-khien.mjs trang-thai | tam-dung <ma> 24 | bo-tam-dung <ma> | bat <ma> | tat <ma> | thu-ai | kiem-dang-nhap [ma] | don-rac
 bash macos/dong-goi.sh        # đóng gói → dist/Xay-Kenh-Facebook-<phiên bản>.zip
 bash macos/cai-dat.sh         # đóng gói + cài vào ~/Applications (chờ lượt đang chạy xong)
 bash macos/go-cai-dat.sh      # gỡ app + dịch vụ (dữ liệu giữ nguyên)
