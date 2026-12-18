@@ -3,11 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ngauNhien, nguNgauNhien, DATA, ngayVN, ghi } from '../lib/chung.mjs';
 import { cuonChuot } from '../lib/trinh-duyet.mjs';
-import { luotBangTin, locBai, khoaBai, thaCamXuc, binhLuan, veDauBangTin, docNhanOSoan, coTenTrang } from '../lib/bang-tin.mjs';
+import { luotBangTin, locBai, khoaBai, thaCamXuc, binhLuan, veDauBangTin, docNhanOSoan, coTenTrang, conTrenTrang } from '../lib/bang-tin.mjs';
 import { chamBai } from '../lib/cham-bai.mjs';
 import { daXuLy, cauGanDay } from '../lib/so-ghi.mjs';
 
-const CONG_CU = { chamBai, thaCamXuc, binhLuan, docNhanOSoan, veDauBangTin, cuonChuot, ngu: nguNgauNhien };
+const CONG_CU = { chamBai, thaCamXuc, binhLuan, docNhanOSoan, veDauBangTin, cuonChuot, conTrenTrang, ngu: nguNgauNhien };
 
 /** Tương tác với danh sách bài đang hiện trên trang (bảng tin hoặc nhóm). Dùng chung cho nguồn nhóm.
  *  ngCanh.chiBinhLuan: chỉ bình luận (không thả cảm xúc), số bài theo hạn bình luận.
@@ -15,10 +15,18 @@ const CONG_CU = { chamBai, thaCamXuc, binhLuan, docNhanOSoan, veDauBangTin, cuon
  *  (feed nhóm trộn nhóm Trang đã vào với nhóm chỉ tài khoản cá nhân vào). */
 export async function tuongTacBai(phien, tatCa, { ngCanh, diemToiThieu = 6, diemBinhLuan = 0, nhanDem = 'bảng tin', kiemNhan = false } = {}) {
   const { cfg, trang, page, thu, so, han, tom } = phien;
-  const { chamBai, thaCamXuc, binhLuan, docNhanOSoan, veDauBangTin, cuonChuot, ngu: nguNgauNhien } = { ...CONG_CU, ...(phien.cc || {}) };
+  const { chamBai, thaCamXuc, binhLuan, docNhanOSoan, veDauBangTin, cuonChuot, conTrenTrang, ngu: nguNgauNhien } = { ...CONG_CU, ...(phien.cc || {}) };
   const chiBL = Boolean(ngCanh?.chiBinhLuan);
   const ma = trang.ma;
-  const ungVien = locBai(tatCa, (k) => daXuLy(ma, k, so));
+  let ungVien = locBai(tatCa, (k) => daXuLy(ma, k, so));
+  // Facebook chỉ giữ khoảng 18 bài quanh chỗ đang xem: bài ở đầu bảng tin bị gỡ hẳn khi cuộn xa, cuộn lên không hiện lại.
+  // Chỉ chấm bài còn trên trang (không đọc được → giữ nguyên), để khỏi chọn bài không thể quay lại tương tác.
+  const con = await conTrenTrang(page, ungVien.map((b) => b.id));
+  if (con) {
+    const truoc = ungVien.length;
+    ungVien = ungVien.filter((b) => con.has(b.id));
+    if (ungVien.length < truoc) phien.ghi(`${truoc - ungVien.length} bài đã trôi khỏi trang (Facebook gỡ khi cuộn xa) — không chấm`);
+  }
   phien.ghi(`${nhanDem}: ${tatCa.length} bài, ${ungVien.length} bài hợp lệ để chấm`);
   if (!ungVien.length) return;
 

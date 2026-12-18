@@ -189,6 +189,16 @@ export function locBai(bai, daXuLy) {
   });
 }
 
+/** Tập id (data-xk) trong ids còn trên trang; null nếu không đọc được (để bên gọi giữ nguyên danh sách). */
+export async function conTrenTrang(page, ids) {
+  try {
+    const co = await page.evaluate((ds) => ds.filter((id) => document.querySelector(`[data-xk="${id}"]`)), ids);
+    return new Set(co);
+  } catch {
+    return null;
+  }
+}
+
 /** Cuộn chuột ngược về đầu bảng tin (không tải lại trang, để giữ nguyên các bài đã chấm). */
 export async function veDauBangTin(page) {
   for (let i = 0; i < 80; i++) {
@@ -234,7 +244,7 @@ const nhanNutThich = (bai) =>
  *  Trả về cảm xúc đã thả ('đã có' nếu bài đã có cảm xúc của Trang), hoặc ném lỗi. */
 export async function thaCamXuc(page, id, camXuc = 'Thích', { thu = false, khoa } = {}) {
   const bai = await dungBai(page, id, khoa);
-  if (!bai) throw await loiMatBai(page);
+  if (!bai) throw await loiMatBai(page, khoa);
   const nut = bai.locator(NUT_THICH).first();
   if ((await nut.count()) === 0) return 'đã có';
   await diChuotToi(page, nut);
@@ -300,7 +310,7 @@ export async function choOSoan(page, bai, hopThoaiTruoc = 0, { lau = 10000, buoc
  *  Trả '' nếu bài không có nút Bình luận hoặc không mở được ô soạn. */
 export async function docNhanOSoan(page, id, { khoa } = {}) {
   const bai = await dungBai(page, id, khoa);
-  if (!bai) throw await loiMatBai(page); // như binhLuan / thaCamXuc: có dấu vết, dừng lượt sớm nếu là bài đầu
+  if (!bai) throw await loiMatBai(page, khoa); // như binhLuan / thaCamXuc: có dấu vết, dừng lượt sớm nếu là bài đầu
   const nutBL = bai.locator('[role="button"][aria-label^="Bình luận về bài viết"], [data-ad-rendering-role="comment_button"]').first();
   if ((await nutBL.count()) === 0) return '';
   const hopThoaiTruoc = await page.locator('[role="dialog"]').count();
@@ -321,8 +331,8 @@ export async function docNhanOSoan(page, id, { khoa } = {}) {
 /** Bình luận dưới tên Trang. Kiểm đúng danh nghĩa Trang trước khi gõ, kiểm chữ trước khi Enter. */
 /** Nhãn ô bình luận có tên Trang không. So ở dạng NFC: Facebook có lúc trả tên dạng tổ hợp (chữ + dấu rời). */
 /** Lỗi "bài không còn trên bảng tin", kèm tên tệp dấu vết (ảnh + trạng thái trang) để điều tra. */
-async function loiMatBai(page) {
-  const dv = await ghiDauVet(page, 'bài không còn trên bảng tin');
+async function loiMatBai(page, khoa) {
+  const dv = await ghiDauVet(page, 'bài không còn trên bảng tin', { them: { khoa: khoa ?? null } });
   return new Error(`bài không còn trên bảng tin${dv ? ` (dấu vết: ${dv})` : ''}`);
 }
 
@@ -333,7 +343,7 @@ export function coTenTrang(nhan, tenTrang) {
 
 export async function binhLuan(page, id, cau, tenTrang, { thu = false, khoa } = {}) {
   const bai = await dungBai(page, id, khoa);
-  if (!bai) throw await loiMatBai(page);
+  if (!bai) throw await loiMatBai(page, khoa);
   const nutBL = bai.locator('[role="button"][aria-label^="Bình luận về bài viết"], [data-ad-rendering-role="comment_button"]').first();
   if ((await nutBL.count()) === 0) throw new Error('không thấy nút Bình luận');
   const hopThoaiTruoc = await page.locator('[role="dialog"]').count();

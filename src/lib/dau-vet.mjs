@@ -12,11 +12,15 @@ function docTrangThaiTrang() {
     soBaiGan: document.querySelectorAll('[data-xk]').length,
     soAo: document.querySelectorAll('div[data-virtualized]').length,
     hopThoai: [...document.querySelectorAll('[role="dialog"]')].map((d) => (d.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 120)),
+    // tên tác giả các bài đang có trên trang (theo thứ tự) — để so với bài cần tìm
+    tacGiaTrenTrang: [...document.querySelectorAll('[data-ad-rendering-role="profile_name"]')]
+      .map((e) => (e.innerText || '').split('\n')[0].trim())
+      .slice(0, 40),
   };
 }
 
 /** Lưu loi/<YYYYMMDD-HHmmss>-<4 ký tự>.jpg + .json; trả "loi/<tên>" (không đuôi) hoặc null. */
-export async function ghiDauVet(page, lyDo, { now = new Date() } = {}) {
+export async function ghiDauVet(page, lyDo, { now = new Date(), them = {} } = {}) {
   try {
     const thuMuc = path.join(DATA, 'loi');
     fs.mkdirSync(thuMuc, { recursive: true });
@@ -26,7 +30,7 @@ export async function ghiDauVet(page, lyDo, { now = new Date() } = {}) {
     try { tt = await page.evaluate(docTrangThaiTrang); } catch (e) { tt = { loiDoc: e.message }; }
     let url = '';
     try { url = page.url(); } catch {}
-    fs.writeFileSync(path.join(thuMuc, `${ten}.json`), JSON.stringify({ lyDo, ts: now.toISOString(), url, ...tt }, null, 2));
+    fs.writeFileSync(path.join(thuMuc, `${ten}.json`), JSON.stringify({ lyDo, ts: now.toISOString(), url, ...them, ...tt }, null, 2));
     try {
       fs.writeFileSync(path.join(thuMuc, `${ten}.jpg`), await page.screenshot({ type: 'jpeg', quality: 60 }));
     } catch {}

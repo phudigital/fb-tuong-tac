@@ -69,3 +69,31 @@ test('tuongTacBai: bài đầu được, bài giữa mất → vẫn thử bài 
   assert.deepEqual(lam, ['a', 'b', 'c']);
   assert.equal(phien.tom.camXuc, 2);
 });
+
+test('ghiDauVet: them → ghi kèm vào json (vd. khoá bài cần tìm)', async () => {
+  const ten = await ghiDauVet(pageGia(), 'bài không còn trên bảng tin', { them: { khoa: 'https://www.facebook.com/photo/?fbid=1' } });
+  const j = JSON.parse(fs.readFileSync(path.join(DATA, `${ten}.json`), 'utf8'));
+  assert.equal(j.khoa, 'https://www.facebook.com/photo/?fbid=1');
+});
+
+test('tuongTacBai: bài đã bị Facebook gỡ khỏi trang (trôi quá xa phía trên) → không đưa vào chấm, không thử', async () => {
+  const lam = [];
+  let duaChấm = [];
+  const { phien, goi } = phienGia(async (_p, id) => { lam.push(id); return 'Thích'; });
+  const cham = phien.cc.chamBai;
+  phien.cc.chamBai = async (ai, t, ds, ...r) => { duaChấm = ds.map((b) => b.id); return cham(ai, t, ds, ...r); };
+  phien.cc.conTrenTrang = async (_page, ids) => new Set(ids.filter((id) => id !== 'a'));
+  await tuongTacBai(phien, [bai('a', 1), bai('b', 2), bai('c', 3)]);
+  assert.deepEqual(duaChấm, ['b', 'c']);
+  assert.deepEqual(lam, ['b', 'c']);
+  assert.equal(phien.tom.loi, 0);
+  assert.ok(goi.some((s) => /1 bài đã trôi khỏi trang/.test(s)));
+});
+
+test('tuongTacBai: không kiểm được bài nào còn trên trang (lỗi đọc) → giữ nguyên danh sách', async () => {
+  const lam = [];
+  const { phien } = phienGia(async (_p, id) => { lam.push(id); return 'Thích'; });
+  phien.cc.conTrenTrang = async () => null;
+  await tuongTacBai(phien, [bai('a', 1), bai('b', 2)]);
+  assert.deepEqual(lam, ['a', 'b']);
+});
