@@ -291,7 +291,7 @@ struct HangTrang: View {
             HStack(alignment: .firstTextBaseline, spacing: 16) {
                 DongLuotVua(v: t.luotVua, coTenNguon: true)
                 Label {
-                    Text("Kế: ").foregroundStyle(.secondary) + Text(keTiepChu)
+                    Text("Kế: ").foregroundColor(.secondary) + Text(keTiepChu)
                 } icon: { Image(systemName: "forward.end").foregroundStyle(.secondary) }
                 .lineLimit(1)
                 Spacer(minLength: 8)
@@ -362,11 +362,11 @@ struct DongLuotVua: View {
     var body: some View {
         Label {
             if let v {
-                Text("Vừa: ").foregroundStyle(.secondary)
+                Text("Vừa: ").foregroundColor(.secondary)
                     + Text("\(gioNgan(v.ts))\(coTenNguon ? " · \(v.tenNguon ?? "")" : "") · ")
                     + Text(v.moTa).foregroundColor(v.hong ? .red : v.boQua != nil ? .orange : .primary)
             } else {
-                Text("Vừa: ").foregroundStyle(.secondary) + Text("chưa có lượt nào").foregroundColor(.secondary)
+                Text("Vừa: ").foregroundColor(.secondary) + Text("chưa có lượt nào").foregroundColor(.secondary)
             }
         } icon: { Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary) }
         .lineLimit(1)
