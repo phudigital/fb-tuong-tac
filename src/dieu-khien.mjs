@@ -16,6 +16,7 @@ import { goiAI } from './lib/cham-bai.mjs';
 import { dsNguon, tranNgay } from './lib/nguon.mjs';
 import { docDangNhap, tinhDangNhap, kiemDangNhap } from './lib/dang-nhap-tt.mjs';
 import { donRac, ghiKetQua } from './lib/don-rac.mjs';
+import { cauHinhNhip, nhipTrangThai, docNhip, luotKe } from './lib/lich-nhip.mjs';
 
 function mocKeTiep(lich, bay = phutVN()) {
   const ds = (lich || []).map((m) => [m, doiPhut(m)]).sort((a, b) => a[1] - b[1]);
@@ -24,10 +25,21 @@ function mocKeTiep(lich, bay = phutVN()) {
   return x ? `hôm nay ${x[0]}` : `mai ${ds[0][0]}`;
 }
 
+const gioVN = (d) => new Date(d.getTime() + 7 * 3600_000).toISOString().slice(11, 16);
+
+/** Lượt kế theo nhịp → {keTiep: "10:40" | "ngay bây giờ" | "mai …" | null, lyDoKeTiep}. */
+function keTiepNhip(cfg, t, n, st, so, now) {
+  const k = luotKe(cfg, t, n, st, so, now);
+  if (!k.luc) return { keTiep: null, lyDoKeTiep: k.lyDo };
+  let chu = k.luc.getTime() - now.getTime() < 90_000 ? 'ngay bây giờ' : gioVN(k.luc);
+  if (ngayVN(k.luc) !== ngayVN(now)) chu = `mai ${gioVN(k.luc)}`;
+  return { keTiep: chu, lyDoKeTiep: k.lyDo };
+}
+
 const LOI_CANH_BAO = /^(TRANG_CHUA_VAO_NHOM|SO_NGOAI)/;
 
 /** Tình trạng một nguồn hôm nay (cho app). */
-function trangThaiNguon(t, n, so, loiHom) {
+function trangThaiNguon(t, n, so, loiHom, nhip) {
   const dem = (loai) => demHomNay(t.ma, loai, so, new Date(), { nguon: n.id });
   return {
     id: n.id,
@@ -37,10 +49,39 @@ function trangThaiNguon(t, n, so, loiHom) {
     ...(n.loai === 'nhom' ? { cheDo: n.cheDo } : {}),
     lich: n.lich || [],
     keTiep: t.bat && n.bat !== false ? mocKeTiep(n.lich) : null,
+    ...(nhip ? keTiepNhip(nhip.cfg, t, n, nhip.st, so, nhip.now) : {}),
+    luotVua: nhip?.st.nguon[`${t.ma}|${n.id}`]?.lanCuoi ?? null,
     homNay: { camXuc: dem('cam_xuc'), binhLuan: dem('binh_luan'), ghe: dem('ghe') },
     toiDa: { ...(n.moiNgay || {}) },
     canhBao: loiHom.filter((x) => (x.nguon ?? 'bang-tin') === n.id && LOI_CANH_BAO.test(x.ghiChu || '')).at(-1)?.ghiChu ?? null,
   };
+}
+
+const TEN_LOAI = { 'bang-tin': 'Bảng tin', 'bai-minh': 'Người bình luận bài Trang', 'nhom-feed': 'Feed nhóm' };
+const tenNgan = (n) => TEN_LOAI[n.loai] ?? n.ten;
+
+/** Trang: lượt kế sớm nhất trong các nguồn, lượt vừa mới nhất (kèm tên nguồn). */
+function gopNhip(t, ds) {
+  const bat = ds.filter((n) => n.bat);
+  const giaTri = (k) => (k === 'ngay bây giờ' ? '00:00' : k.startsWith('mai') ? `9${k}` : k);
+  const coLuc = bat.filter((n) => n.keTiep).sort((a, b) => giaTri(a.keTiep).localeCompare(giaTri(b.keTiep)));
+  let keTiep = null;
+  let lyDoKeTiep = null;
+  if (!t.bat) lyDoKeTiep = 'Trang đang tắt';
+  else if (coLuc.length) ({ keTiep, lyDoKeTiep } = { keTiep: coLuc[0].keTiep, lyDoKeTiep: `${tenNgan(coLuc[0])}: ${coLuc[0].lyDoKeTiep}` });
+  else if (bat.length && bat.every((n) => n.lyDoKeTiep === 'đã đủ hôm nay')) lyDoKeTiep = 'đã đủ hôm nay';
+  else lyDoKeTiep = bat.map((n) => n.lyDoKeTiep).find(Boolean) ?? 'không có nguồn đang bật';
+  const vua = ds.filter((n) => n.luotVua).sort((a, b) => b.luotVua.ts.localeCompare(a.luotVua.ts))[0];
+  return { keTiep, lyDoKeTiep, luotVua: vua ? { ...vua.luotVua, nguon: vua.id, tenNguon: tenNgan(vua) } : null };
+}
+
+/** Đổi thứ tự Trang trong cấu hình theo danh sách mã (từ app kéo thả). */
+export function sapXepTrang(cfg, dsMa) {
+  const viTri = new Map(dsMa.map((m, i) => [m, i]));
+  const cu = cfg.trang.map((t, i) => [t, i]);
+  cu.sort(([a, i], [b, j]) => (viTri.get(a.ma) ?? 1e6 + i) - (viTri.get(b.ma) ?? 1e6 + j));
+  cfg.trang = cu.map(([t]) => t);
+  return cfg;
 }
 
 export function trangThai() {
@@ -48,15 +89,19 @@ export function trangThai() {
   const so = docSo();
   const hom = ngayVN();
   const dangNhap = docDangNhap();
+  const now = new Date();
+  const nhip = cauHinhNhip(cfg).bat !== false ? { cfg, st: docNhip(now), now } : null;
   const ganNhat = (t) => so.filter((x) => x.trang === t.ma && (x.loai === 'cam_xuc' || x.loai === 'binh_luan')).at(-1);
   return {
     gioHoatDong: `${cfg.gioHoatDong?.batDau ?? '06:30'}–${cfg.gioHoatDong?.ketThuc ?? '22:00'}`,
     coCuaSo: cfg.headless === false,
+    nhip: nhipTrangThai(cfg),
     trang: cfg.trang.map((t) => {
       const loiHom = so.filter((x) => x.trang === t.ma && x.loai === 'loi' && ngayVN(new Date(x.ts)) === hom);
       const nguon = dsNguon(t);
       const tran = tranNgay(t);
       const lichGop = [...new Set(nguon.filter((n) => n.bat !== false).flatMap((n) => n.lich || []))].sort();
+      const dsNguonTT = nguon.map((n) => trangThaiNguon(t, n, so, loiHom, nhip));
       return {
         ma: t.ma,
         ten: t.ten,
@@ -69,12 +114,13 @@ export function trangThai() {
         loiCuoi: loiHom.at(-1)?.ghiChu ?? null,
         lich: lichGop,
         keTiep: t.bat ? mocKeTiep(lichGop) : null,
+        ...(nhip ? gopNhip(t, dsNguonTT) : {}),
         tranNgay: {
           binhLuan: [demHomNay(t.ma, 'binh_luan', so), tran.binhLuan],
           camXuc: [demHomNay(t.ma, 'cam_xuc', so), tran.camXuc],
           ghe: [demHomNay(t.ma, 'ghe', so), tran.ghe],
         },
-        nguon: nguon.map((n) => trangThaiNguon(t, n, so, loiHom)),
+        nguon: dsNguonTT,
         tamDung: dangTamDung(t.ma),
         dangChay: dangChay(t.ma),
         coHoSo: fs.existsSync(path.join(DATA, 'ho-so', t.ma, 'Default', 'Cookies')),
@@ -111,6 +157,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       ghiCauHinh((cfg) => (cfg.headless = ma === 'tat'));
       console.log(ma === 'bat' ? 'Đã bật chạy có cửa sổ Chrome (từ lượt sau)' : 'Đã chuyển về chạy Chrome ẩn (từ lượt sau)');
       break;
+    case 'sap-xep': {
+      const ds = process.argv.slice(3);
+      ghiCauHinh((cfg) => sapXepTrang(cfg, ds));
+      console.log(`Đã sắp lại thứ tự Trang: ${ds.join(', ')}`);
+      break;
+    }
     case 'bat':
     case 'tat':
       ghiCauHinh((cfg) => (layTrang(cfg, ma).bat = lenh === 'bat'));

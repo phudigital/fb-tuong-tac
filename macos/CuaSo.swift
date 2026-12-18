@@ -1,6 +1,7 @@
 // Cửa sổ chính: Tổng quan · Nhật ký · Hoạt động · Cấu hình · Cập nhật.
 import SwiftUI
 import Cocoa
+import UniformTypeIdentifiers
 
 enum Muc: String, CaseIterable, Identifiable {
     case tongQuan = "Tổng quan", nhatKy = "Nhật ký", hoatDong = "Hoạt động", cauHinh = "Cấu hình", capNhat = "Cập nhật"
@@ -76,59 +77,46 @@ struct CuaSoChinh: View {
 
 struct ManTongQuan: View {
     @ObservedObject var kho = Kho.chung
+    @State private var moRong: Set<String> = []
+    @State private var dangKeo: String?
+
+    var ds: [TrangTT] { kho.trangThai?.trang ?? [] }
+
+    func doiCho(_ ma: String, _ buoc: Int) {
+        var moi = ds.map(\.ma)
+        guard let i = moi.firstIndex(of: ma), moi.indices.contains(i + buoc) else { return }
+        moi.swapAt(i, i + buoc)
+        kho.dieuKhien(["sap-xep"] + moi)
+    }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Tổng quan").font(.title2.bold())
                     Spacer()
                     if kho.dangLamMoi { ProgressView().controlSize(.small) }
+                    let moHet = !ds.isEmpty && moRong.count == ds.count
+                    Button { moRong = moHet ? [] : Set(ds.map(\.ma)) } label: {
+                        Label(moHet ? "Thu gọn hết" : "Mở chi tiết hết", systemImage: moHet ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
+                    }
                     Button { kho.lamMoi() } label: { Label("Làm mới", systemImage: "arrow.clockwise") }
                 }
-                HStack(spacing: 12) {
-                    Image(systemName: kho.dichVuChay ? "checkmark.circle.fill" : "pause.circle.fill")
-                        .font(.title).foregroundStyle(kho.dichVuChay ? .green : .orange)
-                    VStack(alignment: .leading) {
-                        Text(kho.dichVuChay ? "Đang chạy nền theo lịch" : "Chạy nền đang tắt").font(.headline)
-                        Text("Giờ hoạt động \(kho.trangThai?.gioHoatDong ?? "?") (giờ Việt Nam)").foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button(kho.dichVuChay ? "Tắt chạy nền" : "Bật chạy nền") { kho.batChayNen(!kho.dichVuChay) }
+                DaiTrangThai()
+                ForEach(Array(ds.enumerated()), id: \.element.id) { i, t in
+                    HangTrang(
+                        t: t,
+                        moRong: Binding(get: { moRong.contains(t.ma) }, set: { if $0 { moRong.insert(t.ma) } else { moRong.remove(t.ma) } }),
+                        lenTren: i > 0 ? { doiCho(t.ma, -1) } : nil,
+                        xuongDuoi: i < ds.count - 1 ? { doiCho(t.ma, 1) } : nil,
+                        batDauKeo: { dangKeo = t.ma }
+                    )
+                    .onDrop(of: [.text], delegate: ThaTrang(dich: t.ma, ds: ds.map(\.ma), dangKeo: $dangKeo, kho: kho))
                 }
-                .padding().background(RoundedRectangle(cornerRadius: 10).fill(.quaternary.opacity(0.5)))
-
-                if let ds = kho.trangThai?.trang, !ds.isEmpty {
-                    let tot = ds.filter { $0.dangNhap?.tot == true }.count
-                    HStack(spacing: 12) {
-                        Image(systemName: tot == ds.count ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.exclamationmark")
-                            .font(.title).foregroundStyle(tot == ds.count ? .green : .orange)
-                        VStack(alignment: .leading) {
-                            Text("Đăng nhập: \(tot)/\(ds.count) Trang tốt").font(.headline)
-                            Text("“Tốt” = đã xác nhận trong 48 giờ qua (lượt chạy có tương tác, lấy từ Firefox hoặc bấm Kiểm).")
-                                .font(.callout).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if kho.dangKiemDangNhap { ProgressView().controlSize(.small) }
-                        Button("Kiểm đăng nhập") { kho.kiemDangNhap() }
-                            .disabled(kho.dangKiemDangNhap)
-                            .help("Mở Chrome ẩn từng Trang, vào trang cá nhân xem còn đăng nhập và đúng danh nghĩa Trang không. Chỉ đọc, không tương tác. Trang đang chạy lượt thì bỏ qua.")
-                    }
-                    .padding().background(RoundedRectangle(cornerRadius: 10).fill(.quaternary.opacity(0.5)))
+                if ds.count > 1 {
+                    Text("Kéo biểu tượng ≡ ở đầu hàng để đổi thứ tự Trang (hoặc dùng menu ⋯ → Lên trên / Xuống dưới).")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-
-                if !kho.canXuLy.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(kho.canXuLy, id: \.self) { Label($0, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
-                    }
-                    .padding().frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(.orange.opacity(0.1)))
-                }
-
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
-                    ForEach(kho.trangThai?.trang ?? []) { TheTrang(t: $0) }
-                }
-
                 if let l = kho.loiTrangThai {
                     Text(l).font(.caption.monospaced()).foregroundStyle(.red).textSelection(.enabled)
                 }
@@ -138,111 +126,265 @@ struct ManTongQuan: View {
     }
 }
 
-struct ThanhHanMuc: View {
-    let ten: String, da: Int, toiDa: Int, mau: Color
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack { Text(ten); Spacer(); Text("\(da)/\(toiDa)").monospacedDigit() }.font(.callout)
-            ProgressView(value: Double(min(da, max(toiDa, 1))), total: Double(max(toiDa, 1))).tint(mau)
-        }
+/// Thả một hàng Trang lên hàng khác → đổi thứ tự trong cấu hình.
+struct ThaTrang: DropDelegate {
+    let dich: String
+    let ds: [String]
+    @Binding var dangKeo: String?
+    let kho: Kho
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+    func dropExited(info: DropInfo) {}
+    func performDrop(info: DropInfo) -> Bool {
+        defer { dangKeo = nil }
+        guard let tu = dangKeo, tu != dich, let i = ds.firstIndex(of: tu), let j = ds.firstIndex(of: dich) else { return false }
+        var moi = ds
+        moi.remove(at: i)
+        moi.insert(tu, at: j)
+        kho.dieuKhien(["sap-xep"] + moi)
+        return true
     }
 }
 
-struct TheTrang: View {
-    let t: TrangTT
+/// Dải trên cùng: chạy nền + nhịp + đăng nhập + việc cần xử lý, kèm nút.
+struct DaiTrangThai: View {
     @ObservedObject var kho = Kho.chung
 
-    var trangThaiChu: (String, Color) {
+    var body: some View {
+        let ds = kho.trangThai?.trang ?? []
+        let tot = ds.filter { $0.dangNhap?.tot == true }.count
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Image(systemName: kho.dichVuChay ? "checkmark.circle.fill" : "pause.circle.fill")
+                    .font(.title2).foregroundStyle(kho.dichVuChay ? .green : .orange)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(kho.dichVuChay ? (kho.trangThai?.nhip ?? "Đang chạy nền theo mốc giờ") : "Chạy nền đang tắt").font(.headline)
+                    HStack(spacing: 6) {
+                        Text("Giờ hoạt động \(kho.trangThai?.gioHoatDong ?? "?")")
+                        Text("·")
+                        Image(systemName: tot == ds.count ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.exclamationmark")
+                            .foregroundStyle(tot == ds.count ? .green : .orange)
+                        Text("Đăng nhập \(tot)/\(ds.count) Trang tốt")
+                            .help("“Tốt” = đã xác nhận trong 48 giờ qua (lượt chạy có tương tác, lấy từ Firefox hoặc bấm Kiểm).")
+                    }
+                    .font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if kho.dangKiemDangNhap { ProgressView().controlSize(.small) }
+                Button("Kiểm đăng nhập") { kho.kiemDangNhap() }
+                    .disabled(kho.dangKiemDangNhap)
+                    .help("Mở Chrome ẩn từng Trang, vào trang cá nhân xem còn đăng nhập và đúng danh nghĩa Trang không. Chỉ đọc, không tương tác. Trang đang chạy lượt thì bỏ qua.")
+                Button(kho.dichVuChay ? "Tắt chạy nền" : "Bật chạy nền") { kho.batChayNen(!kho.dichVuChay) }
+            }
+            if !kho.canXuLy.isEmpty {
+                Divider()
+                ForEach(kho.canXuLy, id: \.self) {
+                    Label($0, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange).lineLimit(2)
+                }
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 10).fill(.quaternary.opacity(0.5)))
+    }
+}
+
+struct ThanhHanMuc: View {
+    let ten: String, da: Int, toiDa: Int, mau: Color
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack { Text(ten).foregroundStyle(.secondary); Spacer(); Text("\(da)/\(toiDa)").monospacedDigit() }.font(.caption)
+            ProgressView(value: Double(min(da, max(toiDa, 1))), total: Double(max(toiDa, 1))).tint(mau)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// Một Trang = một hàng gọn: tên + trạng thái + nút; tiến độ ba loại; lượt vừa / lượt kế. Mở rộng để xem nguồn và bình luận.
+struct HangTrang: View {
+    let t: TrangTT
+    @Binding var moRong: Bool
+    let lenTren: (() -> Void)?
+    let xuongDuoi: (() -> Void)?
+    let batDauKeo: () -> Void
+    @ObservedObject var kho = Kho.chung
+
+    var trangThaiChu: (String, Color)? {
         if let d = t.dangChay { return ("Đang \(d.viec ?? "chạy")…", .blue) }
-        if !t.coHoSo { return ("Chưa đăng nhập", .red) }
         if let d = t.tamDung { return ("Tạm dừng tới \(gioNgan(d.den))", .orange) }
         if !t.bat { return ("Đã tắt khỏi lịch", .secondary) }
-        return ("Lượt kế: \(t.keTiep ?? "—")", .green)
+        return nil
     }
+    var dangNhapXau: Bool { !t.coHoSo || t.dangNhap?.tinhTrang == "loi" || t.dangNhap?.tinhTrang == "chua" }
+    var canChuY: Bool {
+        dangNhapXau || t.tamDung != nil || (t.luotVua?.hong ?? false)
+            || (t.nguon ?? []).contains { $0.lyDoKeTiep?.hasPrefix("dừng hôm nay") == true }
+    }
+    var ranh: Bool { t.dangChay == nil && t.coHoSo }
+    var coNhip: Bool { kho.trangThai?.nhip != nil }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(t.ten).font(.title3.bold())
-                Spacer()
-                let (chu, mau) = trangThaiChu
-                HStack(spacing: 4) {
-                    if t.dangChay != nil { ProgressView().controlSize(.mini) } else { Circle().fill(mau).frame(width: 8, height: 8) }
-                    Text(chu).font(.callout)
-                }
-                .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(mau.opacity(0.12)))
-            }
-            DongDangNhap(t: t)
-            if let cx = t.tran("camXuc"), let bl = t.tran("binhLuan"), let gh = t.tran("ghe") {
-                ThanhHanMuc(ten: "Cảm xúc hôm nay", da: cx.0, toiDa: cx.1, mau: .pink)
-                ThanhHanMuc(ten: "Bình luận hôm nay", da: bl.0, toiDa: bl.1, mau: .blue)
-                ThanhHanMuc(ten: "Ghé hôm nay", da: gh.0, toiDa: gh.1, mau: .green)
-            } else {
-                ThanhHanMuc(ten: "Cảm xúc hôm nay", da: t.camXuc, toiDa: t.camXucToiDa, mau: .pink)
-                ThanhHanMuc(ten: "Bình luận hôm nay", da: t.binhLuan, toiDa: t.binhLuanToiDa, mau: .blue)
-            }
-            if let ds = t.nguon, !ds.isEmpty {
-                VStack(alignment: .leading, spacing: 5) {
-                    ForEach(ds) { DongNguonTT(n: $0, trangBat: t.bat) }
-                }
-                .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.35)))
-            }
-            HStack {
-                Label("Lịch \(t.lich.joined(separator: " · "))", systemImage: "clock").font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                if t.loi > 0 { Label("\(t.loi) lỗi", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.red) }
-            }
-            if let l = t.loiCuoi, t.loi > 0 { Text(l).font(.caption).foregroundStyle(.red).lineLimit(2) }
-            if !t.binhLuanGanDay.isEmpty {
-                Divider()
-                Text("Bình luận gần đây").font(.caption.bold()).foregroundStyle(.secondary)
-                ForEach(t.binhLuanGanDay.prefix(3), id: \.self) { b in
-                    Button {
-                        if let l = b.link, let u = URL(string: l) { NSWorkspace.shared.open(u) }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("\(gioNgan(b.ts)) · \(b.tacGia ?? "?")").font(.caption).foregroundStyle(.secondary)
-                            Text(b.noiDung ?? "").font(.callout).lineLimit(2).multilineTextAlignment(.leading)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 8) {
+                Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
+                    .frame(width: 18, height: 22).contentShape(Rectangle())
+                    .help("Kéo để đổi thứ tự")
+                    .onDrag { batDauKeo(); return NSItemProvider(object: t.ma as NSString) }
+                Text(t.ten).font(.title3.bold()).lineLimit(1)
+                NhanDangNhap(t: t)
+                if let tt = trangThaiChu {
+                    HStack(spacing: 4) {
+                        if t.dangChay != nil { ProgressView().controlSize(.mini) } else { Circle().fill(tt.1).frame(width: 7, height: 7) }
+                        Text(tt.0).font(.caption)
                     }
-                    .buttonStyle(.plain)
+                    .padding(.horizontal, 7).padding(.vertical, 2).background(Capsule().fill(tt.1.opacity(0.12)))
                 }
-            }
-            Divider()
-            HStack {
-                Menu("Chạy ngay") {
+                Spacer(minLength: 8)
+                Menu {
                     Button("Mọi nguồn đang bật") { kho.chayThat(t) }
                     Divider()
                     ForEach(t.nguon ?? []) { n in Button(n.tenNgan) { kho.chayThat(t, nguon: n) } }
-                } primaryAction: { kho.chayThat(t) }
-                    .fixedSize().disabled(t.dangChay != nil || !t.coHoSo)
-                Menu("Chạy thử") {
-                    Button("Mọi nguồn đang bật") { kho.chayThu(t) }
-                    Divider()
-                    ForEach(t.nguon ?? []) { n in Button(n.tenNgan) { kho.chayThu(t, nguon: n) } }
-                } primaryAction: { kho.chayThu(t) }
-                    .fixedSize().disabled(t.dangChay != nil || !t.coHoSo)
-                    .help("Đọc + AI chọn + gõ thử rồi xoá, không đăng gì. Bấm mũi tên để chọn một nguồn.")
-                Spacer()
-                Menu {
-                    if t.tamDung != nil {
-                        Button("Bỏ tạm dừng") { kho.dieuKhien(["bo-tam-dung", t.ma]) }
-                    } else {
+                } label: { Label("Chạy ngay", systemImage: "play.fill") } primaryAction: { kho.chayThat(t) }
+                    .fixedSize().disabled(!ranh)
+                    .help("Chạy một lượt thật mọi nguồn đang bật. Bấm mũi tên để chọn một nguồn.")
+                if t.tamDung != nil {
+                    Button { kho.dieuKhien(["bo-tam-dung", t.ma]) } label: { Label("Bỏ tạm dừng", systemImage: "play.circle") }
+                } else {
+                    Menu {
                         Button("Tạm dừng 6 giờ") { kho.dieuKhien(["tam-dung", t.ma, "6"]) }
                         Button("Tạm dừng 24 giờ") { kho.dieuKhien(["tam-dung", t.ma, "24"]) }
+                    } label: { Label("Tạm dừng", systemImage: "pause.circle") } primaryAction: { kho.dieuKhien(["tam-dung", t.ma, "6"]) }
+                        .fixedSize().help("Tạm dừng 6 giờ (mũi tên: chọn 24 giờ).")
+                }
+                Toggle("", isOn: Binding(get: { t.bat }, set: { kho.dieuKhien([$0 ? "bat" : "tat", t.ma]) }))
+                    .toggleStyle(.switch).controlSize(.small).labelsHidden()
+                    .help(t.bat ? "Đang bật trong lịch chạy nền — gạt để tắt" : "Đang tắt khỏi lịch — gạt để bật")
+                Menu {
+                    Menu("Chạy thử (không đăng)") {
+                        Button("Mọi nguồn đang bật") { kho.chayThu(t) }
+                        Divider()
+                        ForEach(t.nguon ?? []) { n in Button(n.tenNgan) { kho.chayThu(t, nguon: n) } }
                     }
-                    Button(t.bat ? "Tắt khỏi lịch" : "Bật trong lịch") { kho.dieuKhien([t.bat ? "tat" : "bat", t.ma]) }
-                    Divider()
+                    .disabled(!ranh)
+                    Button("Kiểm đăng nhập") { kho.kiemDangNhap(ma: t.ma) }.disabled(kho.dangKiemDangNhap || t.dangChay != nil)
                     Button("Lấy đăng nhập từ Firefox…") { kho.layTuFirefox(ma: t.ma, ten: t.ten) }
                     Button("Đăng nhập lại…") { kho.dangNhap(ma: t.ma, ten: t.ten) }.disabled(t.dangChay != nil)
+                    Divider()
+                    Button("Lên trên") { lenTren?() }.disabled(lenTren == nil)
+                    Button("Xuống dưới") { xuongDuoi?() }.disabled(xuongDuoi == nil)
                 } label: { Image(systemName: "ellipsis.circle") }
                     .menuStyle(.borderlessButton).fixedSize()
             }
+
+            HStack(spacing: 18) {
+                if let cx = t.tran("camXuc"), let bl = t.tran("binhLuan"), let gh = t.tran("ghe") {
+                    ThanhHanMuc(ten: "Cảm xúc", da: cx.0, toiDa: cx.1, mau: .pink)
+                    ThanhHanMuc(ten: "Bình luận", da: bl.0, toiDa: bl.1, mau: .blue)
+                    ThanhHanMuc(ten: "Ghé", da: gh.0, toiDa: gh.1, mau: .green)
+                } else {
+                    ThanhHanMuc(ten: "Cảm xúc", da: t.camXuc, toiDa: t.camXucToiDa, mau: .pink)
+                    ThanhHanMuc(ten: "Bình luận", da: t.binhLuan, toiDa: t.binhLuanToiDa, mau: .blue)
+                }
+            }
+            .padding(.leading, 26)
+
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                DongLuotVua(v: t.luotVua, coTenNguon: true)
+                Label {
+                    Text("Kế: ").foregroundColor(.secondary) + Text(keTiepChu)
+                } icon: { Image(systemName: "forward.end").foregroundStyle(.secondary) }
+                .lineLimit(1)
+                Spacer(minLength: 8)
+                if t.loi > 0 { Label("\(t.loi) lỗi hôm nay", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).font(.caption) }
+                Button { withAnimation(.easeInOut(duration: 0.15)) { moRong.toggle() } } label: {
+                    Label(moRong ? "Thu gọn" : "Chi tiết", systemImage: moRong ? "chevron.up" : "chevron.down")
+                }
+                .buttonStyle(.borderless).controlSize(.small)
+            }
+            .font(.callout)
+            .padding(.leading, 26)
+
+            if dangNhapXau { DongDangNhap(t: t).padding(.leading, 26) }
+
+            if moRong {
+                Divider()
+                VStack(alignment: .leading, spacing: 10) {
+                    if let ds = t.nguon, !ds.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(ds) { DongNguonTT(n: $0, trangBat: t.bat, coNhip: coNhip) }
+                        }
+                        .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.35)))
+                    }
+                    if let l = t.loiCuoi, t.loi > 0 {
+                        Label("Lỗi gần nhất: \(l)", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.red).lineLimit(2)
+                    }
+                    if !coNhip && !t.lich.isEmpty {
+                        Label("Lịch \(t.lich.joined(separator: " · "))", systemImage: "clock").font(.caption).foregroundStyle(.secondary)
+                    }
+                    if !t.binhLuanGanDay.isEmpty {
+                        Text("Bình luận gần đây").font(.caption.bold()).foregroundStyle(.secondary)
+                        ForEach(t.binhLuanGanDay.prefix(3), id: \.self) { b in
+                            Button {
+                                if let l = b.link, let u = URL(string: l) { NSWorkspace.shared.open(u) }
+                            } label: {
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    Text("\(gioNgan(b.ts)) · \(b.tacGia ?? "?")").font(.caption).foregroundStyle(.secondary).frame(width: 170, alignment: .leading).lineLimit(1)
+                                    Text(b.noiDung ?? "").font(.callout).lineLimit(2).multilineTextAlignment(.leading)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.leading, 26)
+            }
         }
-        .padding()
+        .padding(12)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(.quaternary))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(canChuY ? Color.orange.opacity(0.7) : Color.secondary.opacity(0.2), lineWidth: canChuY ? 1.5 : 1))
+    }
+
+    var keTiepChu: String {
+        if !t.bat { return "Trang tắt" }
+        if coNhip {
+            if let k = t.keTiep { return "\(k) · \(t.lyDoKeTiep ?? "")" }
+            return t.lyDoKeTiep ?? "—"
+        }
+        return t.keTiep ?? "—"
+    }
+}
+
+/// "Vừa: 07:57 · Bảng tin · 0 tương tác, 6 lỗi" — đỏ khi lượt hỏng.
+struct DongLuotVua: View {
+    let v: LuotVua?
+    let coTenNguon: Bool
+    var body: some View {
+        Label {
+            if let v {
+                Text("Vừa: ").foregroundColor(.secondary)
+                    + Text("\(gioNgan(v.ts))\(coTenNguon ? " · \(v.tenNguon ?? "")" : "") · ")
+                    + Text(v.moTa).foregroundColor(v.hong ? .red : v.boQua != nil ? .orange : .primary)
+            } else {
+                Text("Vừa: ").foregroundColor(.secondary) + Text("chưa có lượt nào").foregroundColor(.secondary)
+            }
+        } icon: { Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary) }
+        .lineLimit(1)
+    }
+}
+
+/// Nhãn đăng nhập nhỏ cạnh tên Trang.
+struct NhanDangNhap: View {
+    let t: TrangTT
+    var body: some View {
+        let d = t.dangNhap ?? DangNhapTT(tinhTrang: t.coHoSo ? "chua-kiem" : "chua", kq: nil, ts: nil, chiTiet: nil)
+        let (chu, mau) = d.nhan
+        HStack(spacing: 4) {
+            Image(systemName: d.tot ? "checkmark.seal.fill" : d.tinhTrang == "chua-kiem" ? "questionmark.circle" : "exclamationmark.triangle.fill")
+            Text(chu)
+            if let ts = d.ts, d.tot { Text("· \(gioNgan(ts))").foregroundStyle(.secondary) }
+        }
+        .font(.caption).foregroundStyle(mau == .secondary ? Color.secondary : mau)
+        .padding(.horizontal, 7).padding(.vertical, 2).background(Capsule().fill(mau.opacity(0.1)))
     }
 }
 
@@ -284,6 +426,7 @@ struct DongDangNhap: View {
 struct DongNguonTT: View {
     let n: NguonTT
     let trangBat: Bool
+    var coNhip = false
     var soLieu: String {
         let ten = ["camXuc": "cảm xúc", "binhLuan": "bình luận", "ghe": "ghé"]
         return ["camXuc", "binhLuan", "ghe"].compactMap { k -> String? in
@@ -292,16 +435,25 @@ struct DongNguonTT: View {
             return da > 0 ? "\(ten[k]!) \(da)" : nil
         }.joined(separator: " · ")
     }
+    var keTiep: String {
+        if !n.bat { return "tắt" }
+        if coNhip {
+            if let k = n.keTiep { return "kế \(k) · \(n.lyDoKeTiep ?? "")" }
+            return n.lyDoKeTiep ?? "—"
+        }
+        return n.keTiep.map { "kế: \($0)" } ?? (n.lich.isEmpty ? "chạy tay" : (trangBat ? "—" : "Trang tắt"))
+    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 Image(systemName: n.bieuTuong).font(.caption).frame(width: 14).foregroundStyle(n.bat ? Color.accentColor : .secondary)
                 Text(n.tenNgan).font(.callout).lineLimit(1).foregroundStyle(n.bat ? .primary : .secondary)
                 Spacer()
-                Text(!n.bat ? "tắt" : n.keTiep.map { "kế: \($0)" } ?? (n.lich.isEmpty ? "chạy tay" : (trangBat ? "—" : "Trang tắt")))
-                    .font(.caption).foregroundStyle(.secondary)
+                Text(keTiep).font(.caption).lineLimit(1)
+                    .foregroundStyle(n.lyDoKeTiep?.hasPrefix("dừng") == true ? Color.orange : Color.secondary)
             }
             if !soLieu.isEmpty { Text(soLieu).font(.caption).foregroundStyle(.secondary).padding(.leading, 20) }
+            if let v = n.luotVua { DongLuotVua(v: v, coTenNguon: false).font(.caption).padding(.leading, 20) }
             if let c = n.canhBao {
                 Text(c.hasPrefix("TRANG_CHUA_VAO_NHOM") ? "Trang chưa vào nhóm hoặc không bình luận được dưới tên Trang" : c)
                     .font(.caption).foregroundStyle(.orange).lineLimit(2).padding(.leading, 20)

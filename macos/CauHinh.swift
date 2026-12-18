@@ -254,6 +254,15 @@ extension HanMucCH {
 
 struct AICH: Codable, Hashable { var provider = "deepseek"; var apiKey = ""; var model = "" }
 struct GioCH: Codable, Hashable { var batDau = "06:30"; var ketThuc = "22:00" }
+/// lichNhip: chỉ app sửa công tắc bat; các khoá khác (batDau, ketThuc, nghi…) giữ nguyên khi lưu.
+struct NhipCH: Codable, Hashable {
+    var bat = true
+    init() {}
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        bat = (try? c.decodeIfPresent(Bool.self, forKey: .bat)) ?? true
+    }
+}
 
 struct CauHinh: Codable, Hashable {
     var ai = AICH()
@@ -263,8 +272,9 @@ struct CauHinh: Codable, Hashable {
     var trang: [TrangCH] = []
     var soGheNgoai = SoGheNgoaiCH()   // hai ô trống = tắt (ghi null)
     var mcp = MCPCH()
+    var lichNhip = NhipCH()
 
-    enum CodingKeys: String, CodingKey { case ai, gioHoatDong, zalo, headless, trang, soGheNgoai, mcp }
+    enum CodingKeys: String, CodingKey { case ai, gioHoatDong, zalo, headless, trang, soGheNgoai, mcp, lichNhip }
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -275,6 +285,7 @@ struct CauHinh: Codable, Hashable {
         trang = try c.decodeIfPresent([TrangCH].self, forKey: .trang) ?? []
         soGheNgoai = (try? c.decodeIfPresent(SoGheNgoaiCH.self, forKey: .soGheNgoai)) ?? SoGheNgoaiCH()
         mcp = (try? c.decodeIfPresent(MCPCH.self, forKey: .mcp)) ?? MCPCH()
+        lichNhip = (try? c.decodeIfPresent(NhipCH.self, forKey: .lichNhip)) ?? NhipCH()
     }
 
     func encode(to e: Encoder) throws {
@@ -287,6 +298,7 @@ struct CauHinh: Codable, Hashable {
         let tat = soGheNgoai.script.trimmingCharacters(in: .whitespaces).isEmpty && soGheNgoai.log.trimmingCharacters(in: .whitespaces).isEmpty
         if tat { try c.encodeNil(forKey: .soGheNgoai) } else { try c.encode(soGheNgoai, forKey: .soGheNgoai) }
         try c.encode(mcp, forKey: .mcp)
+        try c.encode(lichNhip, forKey: .lichNhip)
     }
 
     static func doc() -> (CauHinh, String?) {
@@ -532,6 +544,11 @@ struct ManCauHinh: View {
                 TextField("Bắt đầu", text: $s.ch.gioHoatDong.batDau)
                 TextField("Kết thúc", text: $s.ch.gioHoatDong.ketThuc)
                 Text("Ngoài khung này lịch tự bỏ qua; nút “Chạy ngay” vẫn chạy được.").font(.caption).foregroundStyle(.secondary)
+                Toggle("Chạy theo nhịp (06:00–18:00 làm cho kịp chỉ tiêu ngày, tối chỉ bù phần thiếu)", isOn: $s.ch.lichNhip.bat)
+                Text(s.ch.lichNhip.bat
+                     ? "Nguồn nào chậm hơn kỳ vọng thì chạy; lượt không tương tác được thì bù sau 30–45 phút. Mốc giờ của từng nguồn không dùng."
+                     : "Tắt: mỗi nguồn chỉ chạy ở các mốc giờ riêng của nó (trống = chỉ chạy tay / MCP).")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Tuỳ chọn chạy") {
                 Toggle("Chạy Chrome ẩn (không hiện cửa sổ)", isOn: $s.ch.headless)
@@ -743,7 +760,8 @@ struct FormTrang: View {
     }
 
     func moTa(_ n: NguonCH) -> String {
-        let lich = n.lich.isEmpty ? "không tự chạy" : "lịch " + n.lich.joined(separator: " · ")
+        let lich = Kho.chung.trangThai?.nhip != nil ? "tự chạy theo nhịp"
+            : n.lich.isEmpty ? "không tự chạy" : "lịch " + n.lich.joined(separator: " · ")
         switch n.loai {
         case "nhom":
             let cd = ["tuong-tac": "tương tác tại nhóm", "ghe": "ghé người bình luận", "ca-hai": "tương tác + ghé"][n.cheDo] ?? n.cheDo
@@ -804,6 +822,10 @@ struct FormNguon: View {
                 Stepper("Chỉ người bình luận trong \(n.chiNguoiTrongNgay) ngày qua", value: $n.chiNguoiTrongNgay, in: 1...60)
             }
             TextField("Mốc giờ chạy (HH:MM, cách nhau dấu phẩy; trống = chỉ chạy tay / MCP)", text: dsPhay($n.lich))
+            if Kho.chung.trangThai?.nhip != nil {
+                Text("Đang chạy theo nhịp nên mốc giờ này không dùng (chỉ dùng khi tắt “Chạy theo nhịp” ở mục Giờ hoạt động).")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Text("Mã nguồn: \(n.id)").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
         }
         if n.loai != "bai-minh" {

@@ -32,12 +32,30 @@ struct DangNhapTT: Codable, Hashable {
         }
     }
 }
+/// Kết quả lượt vừa chạy theo nhịp (lich-nhip.json).
+struct LuotVua: Codable, Hashable {
+    let ts: String
+    let camXuc: Int, binhLuan: Int, ghe: Int, loi: Int
+    let boQua: String?
+    let nguon: String?, tenNguon: String?
+    var tong: Int { camXuc + binhLuan + ghe }
+    var hong: Bool { boQua == nil && tong == 0 }
+    var moTa: String {
+        if let b = boQua { return "bỏ qua: \(b)" }
+        var ds = [(camXuc, "cảm xúc"), (binhLuan, "bình luận"), (ghe, "ghé")].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
+        if ds.isEmpty { ds = ["0 tương tác"] }
+        if loi > 0 { ds.append("\(loi) lỗi") }
+        return ds.joined(separator: ", ")
+    }
+}
 struct TrangTT: Codable, Hashable, Identifiable {
     let ma: String, ten: String, bat: Bool
     let camXuc: Int, camXucToiDa: Int, binhLuan: Int, binhLuanToiDa: Int, loi: Int
     let loiCuoi: String?
     let lich: [String]
     let keTiep: String?
+    let lyDoKeTiep: String?
+    let luotVua: LuotVua?
     let tamDung: TamDung?
     let dangChay: DangChay?
     let coHoSo: Bool
@@ -57,6 +75,8 @@ struct NguonTT: Codable, Hashable, Identifiable {
     let cheDo: String?
     let lich: [String]
     let keTiep: String?
+    let lyDoKeTiep: String?
+    let luotVua: LuotVua?
     let homNay: [String: Int]
     let toiDa: [String: Int]
     let canhBao: String?
@@ -77,7 +97,7 @@ struct NguonTT: Codable, Hashable, Identifiable {
         }
     }
 }
-struct TrangThai: Codable { let gioHoatDong: String; let coCuaSo: Bool?; let trang: [TrangTT] }
+struct TrangThai: Codable { let gioHoatDong: String; let coCuaSo: Bool?; let nhip: String?; let trang: [TrangTT] }
 
 // MARK: - Nhật ký (chay.log)
 
@@ -228,6 +248,7 @@ final class Kho: ObservableObject {
                         : c.hasPrefix("SO_NGOAI") || c.contains("so-ghe") ? "sổ ghé chung lỗi — lượt ghé bị bỏ" : c
                     ds.append("\(t.ten) · \(n.tenNgan): \(chu)")
                 }
+                if let l = n.lyDoKeTiep, l.hasPrefix("dừng hôm nay") { ds.append("\(t.ten) · \(n.tenNgan): \(l)") }
             }
         }
         return ds
