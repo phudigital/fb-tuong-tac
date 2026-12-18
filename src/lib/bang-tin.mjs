@@ -149,6 +149,46 @@ export function gonLinkBai(h) {
   }
 }
 
+const RE_LINK_BAI = /\/posts\/|\/permalink|story_fbid=|\/videos\/|\/reel\/|fbid=|\/share\/p\//;
+
+/** href của một thẻ a → link bài đã rút gọn, hoặc null nếu không phải link bài (href "#", trang cá nhân, link bình luận). */
+export function linkTuHref(h) {
+  if (!h || !RE_LINK_BAI.test(h) || /comment_id=/.test(h)) return null;
+  try {
+    new URL(h);
+  } catch {
+    return null;
+  }
+  return gonLinkBai(h);
+}
+
+/** Lấy link bài đang có trên trang (bài data-xk=id). Facebook để href của mốc giờ là "#" cho tới khi chuột rê tới,
+ *  nên bài đọc lúc lướt thường chưa có link: rê chuột qua mốc giờ (như người xem giờ đăng) rồi đọc lại.
+ *  Không bấm gì. Không thấy → null; không bao giờ ném lỗi. */
+export async function layLinkBai(page, id) {
+  try {
+    const bai = page.locator(`[data-xk="${id}"]`).first();
+    if ((await bai.count()) === 0) return null;
+    const doc = async () => (await bai.evaluate((el) => [...el.querySelectorAll('a[href]')].map((a) => a.href)).catch(() => [])).map(linkTuHref).find(Boolean) || null;
+    let l = await doc();
+    if (l) return l;
+    const moc = bai.locator('a[aria-labelledby]');
+    const n = Math.min(await moc.count().catch(() => 0), 3);
+    for (let i = 0; i < n && !l; i++) {
+      const a = moc.nth(i);
+      await a.scrollIntoViewIfNeeded().catch(() => {});
+      if (!(await a.isVisible().catch(() => false))) continue;
+      if (!(await diChuotToi(page, a))) continue;
+      await ngu(ngauNhien(500, 1000));
+      l = await doc();
+    }
+    await page.mouse.move(ngauNhien(10, 40), ngauNhien(300, 500), { steps: 8 }).catch(() => {}); // rời chuột, khung giờ tự tắt
+    return l;
+  } catch {
+    return null;
+  }
+}
+
 /** Chọn bài vừa mở theo link: link bài mở thành hộp thoại phủ lên bảng tin (bảng tin phía sau có thể có bài chia sẻ
  *  lại cùng link), nên ưu tiên bài trong hộp thoại; không có thì bài trùng link; còn đúng một bài thì lấy; mơ hồ → null. */
 export function chonBaiMoRa(trongHop, tatCa, url) {

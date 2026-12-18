@@ -3,11 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ngauNhien, nguNgauNhien, DATA, ngayVN, ghi } from '../lib/chung.mjs';
 import { cuonChuot } from '../lib/trinh-duyet.mjs';
-import { luotBangTin, locBai, khoaBai, thaCamXuc, binhLuan, veDauBangTin, docNhanOSoan, coTenTrang, conTrenTrang } from '../lib/bang-tin.mjs';
+import { luotBangTin, locBai, khoaBai, thaCamXuc, binhLuan, veDauBangTin, docNhanOSoan, coTenTrang, conTrenTrang, layLinkBai } from '../lib/bang-tin.mjs';
 import { chamBai } from '../lib/cham-bai.mjs';
 import { daXuLy, cauGanDay } from '../lib/so-ghi.mjs';
 
-const CONG_CU = { chamBai, thaCamXuc, binhLuan, docNhanOSoan, veDauBangTin, cuonChuot, conTrenTrang, ngu: nguNgauNhien };
+const CONG_CU = { chamBai, thaCamXuc, binhLuan, docNhanOSoan, veDauBangTin, cuonChuot, conTrenTrang, layLinkBai, ngu: nguNgauNhien };
 
 /** Tương tác với danh sách bài đang hiện trên trang (bảng tin hoặc nhóm). Dùng chung cho nguồn nhóm.
  *  ngCanh.chiBinhLuan: chỉ bình luận (không thả cảm xúc), số bài theo hạn bình luận.
@@ -15,7 +15,11 @@ const CONG_CU = { chamBai, thaCamXuc, binhLuan, docNhanOSoan, veDauBangTin, cuon
  *  (feed nhóm trộn nhóm Trang đã vào với nhóm chỉ tài khoản cá nhân vào). */
 export async function tuongTacBai(phien, tatCa, { ngCanh, diemToiThieu = 6, diemBinhLuan = 0, nhanDem = 'bảng tin', kiemNhan = false } = {}) {
   const { cfg, trang, page, thu, so, han, tom } = phien;
-  const { chamBai, thaCamXuc, binhLuan, docNhanOSoan, veDauBangTin, cuonChuot, conTrenTrang, ngu: nguNgauNhien } = { ...CONG_CU, ...(phien.cc || {}) };
+  const { chamBai, thaCamXuc, binhLuan, docNhanOSoan, veDauBangTin, cuonChuot, conTrenTrang, layLinkBai, ngu: nguNgauNhien } = { ...CONG_CU, ...(phien.cc || {}) };
+  // Bài chưa có link (mốc giờ chưa được rê chuột) → lấy link trước khi ghi sổ, để app mở được bài. Khoá chống trùng giữ nguyên.
+  const boSungLink = async (b, id) => {
+    if (!b.link && !thu) b.link = (await Promise.resolve().then(() => layLinkBai(page, id)).catch(() => null)) || null;
+  };
   const chiBL = Boolean(ngCanh?.chiBinhLuan);
   const ma = trang.ma;
   let ungVien = locBai(tatCa, (k) => daXuLy(ma, k, so));
@@ -80,6 +84,7 @@ export async function tuongTacBai(phien, tatCa, { ngCanh, diemToiThieu = 6, diem
       } else {
         await cuonChuot(page, ngauNhien(1, 3)); // lướt qua lại một chút trước khi dừng ở bài
         const cx = await thaCamXuc(page, c.id, c.camXuc, { khoa });
+        await boSungLink(b, c.id);
         phien.ghiSo({ loai: 'cam_xuc', khoa, tacGia: b.tacGia, camXuc: cx, link: b.link, noiDungBai: b.noiDung.slice(0, 200) });
         tom.camXuc++;
         phien.ghi(`${cx} — ${b.tacGia}: ${b.noiDung.slice(0, 60).replace(/\n/g, ' ')}`);
@@ -87,6 +92,7 @@ export async function tuongTacBai(phien, tatCa, { ngCanh, diemToiThieu = 6, diem
       }
       if (muonBL) {
         await binhLuan(page, c.id, c.binhLuan, trang.ten, { thu, khoa });
+        await boSungLink(b, c.id);
         phien.ghiSo({ loai: 'binh_luan', khoa, tacGia: b.tacGia, link: b.link, noiDung: c.binhLuan, noiDungBai: b.noiDung.slice(0, 200) });
         if (!thu) tom.binhLuan++;
         phien.ghi(`bình luận ${b.tacGia}: "${c.binhLuan}"${thu ? ' (gõ thử rồi xoá)' : ''}`);

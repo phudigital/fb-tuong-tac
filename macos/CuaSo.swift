@@ -608,7 +608,7 @@ struct ManNhatKy: View {
             .padding(10)
             Divider()
             ScrollViewReader { cuon in
-                List(dsLoc) { d in DongView(d: d, ten: kho.tenTrang).id(d.id) }
+                List(dsLoc) { d in DongView(d: d, ten: kho.tenTrang, mo: kho.linkCho(d)).id(d.id) }
                     .listStyle(.plain)
                     .onChange(of: kho.nhatKy.last?.noiDung) { _ in
                         if tuCuon, let dau = dsLoc.first { cuon.scrollTo(dau.id, anchor: .top) }
@@ -617,7 +617,7 @@ struct ManNhatKy: View {
             }
             Divider()
             HStack {
-                Text("\(dsLoc.count) dòng, mới nhất ở trên (tối đa 3.000 dòng cuối)").font(.caption).foregroundStyle(.secondary)
+                Text("\(dsLoc.count) dòng, mới nhất ở trên (tối đa 3.000 dòng cuối) · bấm biểu tượng ở cuối dòng để mở bài / người trên Facebook").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Circle().fill(.green).frame(width: 6, height: 6)
                 Text("Trực tiếp — đọc lại mỗi 3 giây").font(.caption).foregroundStyle(.secondary)
@@ -635,9 +635,31 @@ func tenNguon(_ id: String) -> String {
     return id == "mcp" ? "MCP" : id
 }
 
+/// Nút mở link của một dòng: mũi tên khi link đúng bài/người, kính lúp khi chỉ mở được chỗ gần đúng (nhóm / tìm kiếm).
+struct NutMoLink: View {
+    let mo: LinkMo
+    var body: some View {
+        Button { NSWorkspace.shared.open(mo.url) } label: {
+            Image(systemName: mo.dung ? "arrow.up.right.square" : "magnifyingglass")
+                .foregroundStyle(mo.dung ? Color.accentColor : .secondary)
+        }
+        .buttonStyle(.borderless)
+        .help(mo.nhan)
+    }
+}
+
+/// Mục menu chuột phải cho một link mở được.
+@ViewBuilder func menuLink(_ mo: LinkMo?) -> some View {
+    if let mo {
+        Button(mo.nhan) { NSWorkspace.shared.open(mo.url) }
+        Button("Chép link") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(mo.url.absoluteString, forType: .string) }
+    }
+}
+
 struct DongView: View {
     let d: DongNhatKy
     let ten: [String: String]
+    var mo: LinkMo? = nil
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(d.luc.map { gioNgan($0) } ?? "").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -654,7 +676,10 @@ struct DongView: View {
             }
             if d.thu { Text("thử").font(.caption2).foregroundStyle(.purple) }
             Text(d.noiDung).font(.callout).foregroundStyle(d.loai == .loi ? .red : .primary).textSelection(.enabled)
+            Spacer(minLength: 4)
+            if let mo { NutMoLink(mo: mo) }
         }
+        .contextMenu { menuLink(mo) }
     }
 }
 
@@ -701,17 +726,22 @@ struct ManHoatDong: View {
                 }.width(min: 60, ideal: 75, max: 90)
                 TableColumn("Bài của / Người") { Text($0.tacGia ?? "") }.width(min: 80, ideal: 130, max: 200)
                 TableColumn("Nội dung") { Text($0.tomTat).lineLimit(2).help($0.tomTat) }
+                TableColumn("") { h in if let mo = h.linkMo { NutMoLink(mo: mo) } }.width(26)
             }
             .contextMenu(forSelectionType: HanhDong.ID.self) { ids in
-                if let id = ids.first, let h = ds.first(where: { $0.id == id }), let l = h.link, let u = URL(string: l) {
-                    Button("Mở bài trên Facebook") { NSWorkspace.shared.open(u) }
-                    Button("Chép link") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(l, forType: .string) }
-                }
+                menuLink(ids.first.flatMap { id in ds.first(where: { $0.id == id }) }?.linkMo)
             } primaryAction: { ids in
-                if let id = ids.first, let l = ds.first(where: { $0.id == id })?.link, let u = URL(string: l) { NSWorkspace.shared.open(u) }
+                if let id = ids.first, let mo = ds.first(where: { $0.id == id })?.linkMo { NSWorkspace.shared.open(mo.url) }
             }
             Divider()
-            Text("Bấm đúp một dòng để mở bài trên Facebook.").font(.caption).foregroundStyle(.secondary).padding(6)
+            HStack(spacing: 4) {
+                Text("Bấm đúp một dòng (hoặc nút cuối dòng) để mở trên Facebook.")
+                Image(systemName: "arrow.up.right.square").foregroundStyle(Color.accentColor)
+                Text("đúng bài / người ·")
+                Image(systemName: "magnifyingglass")
+                Text("dòng cũ không lưu link: mở nhóm hoặc tìm bài theo tác giả + đầu nội dung")
+            }
+            .font(.caption).foregroundStyle(.secondary).padding(6)
         }
     }
 }

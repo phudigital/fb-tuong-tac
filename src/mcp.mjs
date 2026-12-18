@@ -305,7 +305,7 @@ may.registerTool(
       if (tuChoi) return loi(tuChoi);
       const kq = await thaCamXuc(page, b.id, cam_xuc, { thu, khoa });
       if (!thu && kq !== 'đã có') {
-        ghiSo({ trang: ma, nguon: 'mcp', loai: 'cam_xuc', khoa, tacGia: b.tacGia, camXuc: kq, link: b.link, noiDungBai: (b.noiDung || '').slice(0, 200) });
+        ghiSo({ trang: ma, nguon: 'mcp', loai: 'cam_xuc', khoa, tacGia: b.tacGia, camXuc: kq, link: b.link || link, noiDungBai: (b.noiDung || '').slice(0, 200) });
       }
       ghi(`${tag} ${thu ? kq : `${kq} — ${b.tacGia}`}`);
       return chu({ thu, ketQua: kq, bai: ttBai(b) });
@@ -346,7 +346,7 @@ may.registerTool(
       if (so.some((d) => d.trang === ma && d.khoa === khoa && d.loai === 'binh_luan')) return loi('Trang đã bình luận bài này rồi (theo sổ ghi)');
       tien(`đã mở bài của ${b.tacGia}, đang gõ`);
       await binhLuan(page, b.id, cauGon, trang.ten, { thu, khoa });
-      if (!thu) ghiSo({ trang: ma, nguon: 'mcp', loai: 'binh_luan', khoa, tacGia: b.tacGia, link: b.link, noiDung: cauGon, noiDungBai: (b.noiDung || '').slice(0, 200) });
+      if (!thu) ghiSo({ trang: ma, nguon: 'mcp', loai: 'binh_luan', khoa, tacGia: b.tacGia, link: b.link || link, noiDung: cauGon, noiDungBai: (b.noiDung || '').slice(0, 200) });
       ghi(`${tag} bình luận ${b.tacGia}: "${cauGon}"${thu ? ' (gõ thử rồi xoá)' : ''}`);
       return chu({ thu, cau: cauGon, ketQua: thu ? 'đã gõ thử dưới tên Trang rồi xoá, chưa đăng' : 'đã đăng', bai: ttBai(b) });
     });

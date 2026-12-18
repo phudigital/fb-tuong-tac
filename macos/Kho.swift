@@ -262,6 +262,44 @@ struct HanhDong: Codable, Identifiable, Hashable {
     }
 }
 
+/// Link mở được cho một dòng hoạt động, kèm nhãn nút.
+struct LinkMo: Hashable {
+    let url: URL
+    let nhan: String
+    /// true: link đúng bài/người; false: chỉ là chỗ gần đúng (nhóm, tìm kiếm) vì dòng cũ không lưu được link bài.
+    let dung: Bool
+}
+
+func laUrl(_ s: String?) -> URL? {
+    guard let s, s.hasPrefix("http"), let u = URL(string: s) else { return nil }
+    return u
+}
+
+extension HanhDong {
+    /// Link bài nếu có; không thì khoá nếu là URL (trang người được ghé, bài bị bỏ qua…);
+    /// không thì nhóm của nguồn (nhom-ID / bl-ID); cuối cùng là tìm bài trên Facebook theo tác giả + đầu nội dung.
+    var linkMo: LinkMo? {
+        if let u = laUrl(link) { return LinkMo(url: u, nhan: "Mở bài trên Facebook", dung: true) }
+        if let u = laUrl(khoa) {
+            let nguoi = loai == "ghe" || !(khoa ?? "").contains("/posts/") && !(khoa ?? "").contains("fbid=") && !(khoa ?? "").contains("/reel/") && !(khoa ?? "").contains("/videos/")
+            return LinkMo(url: u, nhan: nguoi ? "Mở trang cá nhân trên Facebook" : "Mở bài trên Facebook", dung: true)
+        }
+        if let n = nguon, let r = n.range(of: #"^(nhom|bl)-(\d+)$"#, options: .regularExpression) {
+            let id = n[r].split(separator: "-").last.map(String.init) ?? ""
+            if let u = URL(string: "https://www.facebook.com/groups/\(id)") { return LinkMo(url: u, nhan: "Mở nhóm (dòng này không lưu link bài)", dung: false) }
+        }
+        let doan = (khoa?.split(separator: "|", maxSplits: 1).dropFirst().first.map(String.init) ?? noiDungBai ?? "").prefix(60)
+        let q = [tacGia, String(doan)].compactMap { $0 }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        guard loai != "loi", !q.isEmpty, var c = URLComponents(string: "https://www.facebook.com/search/posts/") else { return nil }
+        c.queryItems = [URLQueryItem(name: "q", value: q)]
+        return c.url.map { LinkMo(url: $0, nhan: "Tìm bài trên Facebook (dòng này không lưu link bài)", dung: false) }
+    }
+}
+
+/// Tên người trong một dòng nhật ký tương tác: "bình luận X: …", "Thích — X: …", "ghé X: …", "ghé X dở dang …".
+let TEN_TRONG_DONG = try! NSRegularExpression(pattern: "^(?:bình luận |ghé |(?:Thích|Yêu thích|Thương thương|Haha|Wow|Buồn|Phẫn nộ) — )(.+?)(?:: | dở dang)")
+let URL_TRONG_DONG = try! NSRegularExpression(pattern: "https?://[^\\s\"')]+")
+
 // MARK: - Kho
 
 final class Kho: ObservableObject {
@@ -271,7 +309,30 @@ final class Kho: ObservableObject {
     @Published var loiTrangThai: String?
     @Published var dichVuChay = false
     @Published var nhatKy: [DongNhatKy] = []
-    @Published var hoatDong: [HanhDong] = []
+    @Published var hoatDong: [HanhDong] = [] {
+        didSet { chiMucHoatDong = Dictionary(grouping: hoatDong.filter { $0.tacGia != nil }) { "\($0.trang)|\($0.tacGia ?? "")" } }
+    }
+    private var chiMucHoatDong: [String: [HanhDong]] = [:]
+
+    /// Link cho một dòng nhật ký: link có sẵn trong dòng, hoặc dòng sổ ghi cùng Trang + người + loại, lệch giờ ≤ 3 phút.
+    func linkCho(_ d: DongNhatKy) -> LinkMo? {
+        let s = d.noiDung, r = NSRange(s.startIndex..., in: s)
+        if let m = URL_TRONG_DONG.firstMatch(in: s, range: r), let rr = Range(m.range, in: s), let u = URL(string: String(s[rr])) {
+            return LinkMo(url: u, nhan: "Mở link trong dòng", dung: true)
+        }
+        let loai: String
+        switch d.loai {
+        case .binhLuan: loai = "binh_luan"
+        case .camXuc: loai = "cam_xuc"
+        case .ghe: loai = "ghe"
+        default: return nil
+        }
+        guard let ma = d.ma, let luc = d.luc, let m = TEN_TRONG_DONG.firstMatch(in: s, range: r), let rr = Range(m.range(at: 1), in: s) else { return nil }
+        let ds = chiMucHoatDong["\(ma)|\(s[rr])"] ?? []
+        let gan = ds.filter { $0.loai == loai && abs($0.luc.timeIntervalSince(luc)) < 180 }
+            .min { abs($0.luc.timeIntervalSince(luc)) < abs($1.luc.timeIntervalSince(luc)) }
+        return gan?.linkMo
+    }
     @Published var dangLamMoi = false
 
     private var mocNhatKy: (Date, UInt64)?

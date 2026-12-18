@@ -2,7 +2,7 @@
 // và có thể bình luận dưới tên Trang. Dùng chung cho nguồn nhóm (chế độ ghé) và nguồn bài của Trang.
 import { nguNgauNhien, ngauNhien } from './chung.mjs';
 import { kiemBiChan } from './trinh-duyet.mjs';
-import { luotBangTin, khoaBai, thaCamXuc, binhLuan } from './bang-tin.mjs';
+import { luotBangTin, khoaBai, thaCamXuc, binhLuan, layLinkBai } from './bang-tin.mjs';
 import { goiAI, bocJSON, taoPromptGhe, chuanHoaGhe } from './cham-bai.mjs';
 import { daGhe, chuanHoaNguoi, cauGanDay } from './so-ghi.mjs';
 import { khongGheLai } from './nguon.mjs';
@@ -85,7 +85,7 @@ export function laLinkNguoi(u) {
   return Boolean(m) && !KHONG_PHAI_NGUOI.has(m[1].toLowerCase());
 }
 
-const CONG_CU = { luotBangTin, kiemBiChan, goiAI, thaCamXuc, binhLuan, ngu: nguNgauNhien };
+const CONG_CU = { luotBangTin, kiemBiChan, goiAI, thaCamXuc, binhLuan, layLinkBai, ngu: nguNgauNhien };
 
 /** Ghé một người. Trả 'ghe' | 'bo-qua' | 'loi'. BI_CHAN / SAI_DANH_TINH được ném lên phiên.
  *  Đã làm gì công khai (thả cảm xúc / bấm gửi bình luận) mà sau đó hỏng → vẫn ghi sổ ghé để không ghé lại người này.
@@ -142,6 +142,10 @@ export async function gheMot(phien, nguoi) {
     if (ketQua.boQua) return await boQua(ketQua.lyDo);
     b = bai.find((x) => x.id === ketQua.id);
     const khoa = khoaBai(b);
+    // Bài chưa có link → rê chuột qua mốc giờ lấy link trước khi ghi sổ (khoá giữ nguyên).
+    const boSungLink = async () => {
+      if (!b.link && !thu) b.link = (await Promise.resolve().then(() => cc.layLinkBai(page, b.id)).catch(() => null)) || null;
+    };
     const muonBL = Boolean(ketQua.binhLuan) && (thu || conTran(phien, 'binhLuan') > 0);
     if (thu) {
       phien.ghi(`${await cc.thaCamXuc(page, b.id, ketQua.camXuc, { thu, khoa })} — ${nguoi.ten}`);
@@ -149,6 +153,7 @@ export async function gheMot(phien, nguoi) {
       await cc.ngu(2000, 5000);
       cx = await cc.thaCamXuc(page, b.id, ketQua.camXuc, { khoa });
       congKhai = true;
+      await boSungLink();
       phien.ghiSo({ loai: 'cam_xuc', ghe: true, khoa, tacGia: nguoi.ten, camXuc: cx, link: b.link, noiDungBai: (b.noiDung || '').slice(0, 200) });
       tom.camXuc++;
       await cc.ngu(3000, 8000);
@@ -157,6 +162,7 @@ export async function gheMot(phien, nguoi) {
       if (!thu) congKhai = true; // có thể đã bấm gửi dù sau đó báo lỗi
       await cc.binhLuan(page, b.id, ketQua.binhLuan, trang.ten, { thu, khoa });
       cauDaGui = ketQua.binhLuan;
+      await boSungLink();
       phien.ghiSo({ loai: 'binh_luan', ghe: true, khoa, tacGia: nguoi.ten, link: b.link, noiDung: ketQua.binhLuan, noiDungBai: (b.noiDung || '').slice(0, 200) });
       if (!thu) tom.binhLuan++;
     }
