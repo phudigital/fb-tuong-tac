@@ -44,7 +44,9 @@ export async function tuongTacBai(phien, tatCa, { ngCanh, diemToiThieu = 6, diem
   );
   lam.sort((x, y) => theoId.get(x.id).thuTu - theoId.get(y.id).thuTu);
   if (lam.length) await veDauBangTin(page);
+  let daThu = 0;
   for (const c of lam) {
+    const baiDau = daThu++ === 0;
     const b = theoId.get(c.id);
     const khoa = khoaBai(b);
     const muonBL = duocBL.has(c.id);
@@ -82,6 +84,11 @@ export async function tuongTacBai(phien, tatCa, { ngCanh, diemToiThieu = 6, diem
       tom.loi++;
       phien.ghi(`lỗi ở bài ${b.tacGia}: ${e.message}`);
       phien.ghiSo({ loai: 'loi', khoa, tacGia: b.tacGia, ghiChu: e.message.slice(0, 200) });
+      // Bài đầu (gần đầu trang nhất) đã không tìm lại được thì các bài sau cũng vậy — đỡ ~1 phút mỗi bài.
+      if (baiDau && /bài không còn trên bảng tin/.test(e.message)) {
+        phien.ghi('dừng lượt sớm: không tìm lại được bài đầu tiên');
+        break;
+      }
     }
     // nghỉ giữa hai bài như người đọc tiếp
     if (thu) await nguNgauNhien(3000, 6000);

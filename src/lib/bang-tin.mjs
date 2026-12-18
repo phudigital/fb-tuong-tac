@@ -4,6 +4,7 @@
 import { cuonChuot, diChuotToi, goChu, kiemBiChan } from './trinh-duyet.mjs';
 import { ngu, ngauNhien, nguNgauNhien } from './chung.mjs';
 import { tuoiTuNhan } from './binh-luan.mjs';
+import { ghiDauVet } from './dau-vet.mjs';
 
 /** Nhãn thời gian trên link bài ("3 ngày", "12 tháng 12 lúc 08:00") → số ngày tuổi, không hiểu → null. */
 export const tuoiBaiTuNhan = (nhan, now = new Date()) => tuoiTuNhan(nhan, now);
@@ -233,7 +234,7 @@ const nhanNutThich = (bai) =>
  *  Trả về cảm xúc đã thả ('đã có' nếu bài đã có cảm xúc của Trang), hoặc ném lỗi. */
 export async function thaCamXuc(page, id, camXuc = 'Thích', { thu = false, khoa } = {}) {
   const bai = await dungBai(page, id, khoa);
-  if (!bai) throw new Error('bài không còn trên bảng tin');
+  if (!bai) throw await loiMatBai(page);
   const nut = bai.locator(NUT_THICH).first();
   if ((await nut.count()) === 0) return 'đã có';
   await diChuotToi(page, nut);
@@ -319,6 +320,12 @@ export async function docNhanOSoan(page, id, { khoa } = {}) {
 
 /** Bình luận dưới tên Trang. Kiểm đúng danh nghĩa Trang trước khi gõ, kiểm chữ trước khi Enter. */
 /** Nhãn ô bình luận có tên Trang không. So ở dạng NFC: Facebook có lúc trả tên dạng tổ hợp (chữ + dấu rời). */
+/** Lỗi "bài không còn trên bảng tin", kèm tên tệp dấu vết (ảnh + trạng thái trang) để điều tra. */
+async function loiMatBai(page) {
+  const dv = await ghiDauVet(page, 'bài không còn trên bảng tin');
+  return new Error(`bài không còn trên bảng tin${dv ? ` (dấu vết: ${dv})` : ''}`);
+}
+
 export function coTenTrang(nhan, tenTrang) {
   const ten = String(tenTrang || '').normalize('NFC').trim();
   return !!ten && String(nhan || '').normalize('NFC').includes(ten);
@@ -326,7 +333,7 @@ export function coTenTrang(nhan, tenTrang) {
 
 export async function binhLuan(page, id, cau, tenTrang, { thu = false, khoa } = {}) {
   const bai = await dungBai(page, id, khoa);
-  if (!bai) throw new Error('bài không còn trên bảng tin');
+  if (!bai) throw await loiMatBai(page);
   const nutBL = bai.locator('[role="button"][aria-label^="Bình luận về bài viết"], [data-ad-rendering-role="comment_button"]').first();
   if ((await nutBL.count()) === 0) throw new Error('không thấy nút Bình luận');
   const hopThoaiTruoc = await page.locator('[role="dialog"]').count();
