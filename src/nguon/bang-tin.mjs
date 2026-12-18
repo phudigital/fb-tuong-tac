@@ -53,8 +53,13 @@ export async function tuongTacBai(phien, tatCa, { ngCanh, diemToiThieu = 6, diem
     try {
       if (kiemNhan) {
         const nhan = await docNhanOSoan(page, c.id, { khoa });
+        if (!nhan) {
+          // Chưa đọc được nhãn (ô soạn mở chậm / không có nút bình luận): bỏ lượt này, không ghi sổ → lượt sau thử lại.
+          phien.ghi(`bỏ bài ${b.tacGia}${b.nhom ? ` (${b.nhom})` : ''} lượt này: không mở được ô bình luận để kiểm tên Trang`);
+          continue;
+        }
         if (!coTenTrang(nhan, trang.ten)) {
-          const ly = `không bình luận được dưới tên Trang (ô soạn: "${String(nhan).slice(0, 60) || 'không mở được'}")`;
+          const ly = `không bình luận được dưới tên Trang (ô soạn: "${String(nhan).slice(0, 60)}")`;
           phien.ghi(`bỏ bài ${b.tacGia}${b.nhom ? ` (${b.nhom})` : ''}: ${ly}`);
           phien.ghiSo({ loai: 'bo_qua', khoa, tacGia: b.tacGia, ghiChu: ly.slice(0, 200) });
           continue;

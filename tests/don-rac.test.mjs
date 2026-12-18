@@ -91,3 +91,23 @@ test('donRacMoiNgay: chạy một lần mỗi 24 giờ, ghi dòng [don-rac] vào
   assert.ok(donRacMoiNgay({ now: new Date(+NOW + 25 * 3600_000) }));
   assert.match(fs.readFileSync(path.join(DATA, 'chay.log'), 'utf8'), /\[don-rac\]/);
 });
+
+test('donRac: log dịch vụ cắt tại chỗ — tiến trình đang giữ tệp (launchd) ghi tiếp vẫn vào đúng tệp', () => {
+  const f = tao('lich-out.log', 'x'.repeat(50) + '\n' + 'cũ\n'.repeat(600_000));
+  const fd = fs.openSync(f, 'a');
+  donRac({ now: NOW });
+  fs.writeSync(fd, 'dòng sau khi dọn\n');
+  fs.closeSync(fd);
+  const txt = fs.readFileSync(f, 'utf8');
+  assert.ok(txt.endsWith('dòng sau khi dọn\n'), 'dòng mới phải nằm trong tệp đang thấy');
+  assert.ok(Buffer.byteLength(txt) <= GIU.logByte + 100);
+});
+
+test('donRac: sổ ghi giữ đủ cho "không ghé lại" dài nhất trong cấu hình (vd. 90 ngày)', () => {
+  tao('config.json', JSON.stringify({ trang: [{ ma: 'fb-a', khongGheLaiTrongNgay: 90 }, { ma: 'fb-b' }] }));
+  const giu = JSON.stringify({ ts: iso(80) }), bo = JSON.stringify({ ts: iso(95) });
+  tao('so-ghi.jsonl', `${bo}\n${giu}\n`);
+  donRac({ now: NOW });
+  assert.equal(fs.readFileSync(path.join(DATA, 'so-ghi.jsonl'), 'utf8'), `${giu}\n`);
+  tao('config.json', '{"trang":[]}');
+});

@@ -300,7 +300,7 @@ export async function choOSoan(page, bai, hopThoaiTruoc = 0, { lau = 10000, buoc
  *  Trả '' nếu bài không có nút Bình luận hoặc không mở được ô soạn. */
 export async function docNhanOSoan(page, id, { khoa } = {}) {
   const bai = await dungBai(page, id, khoa);
-  if (!bai) return '';
+  if (!bai) throw await loiMatBai(page); // như binhLuan / thaCamXuc: có dấu vết, dừng lượt sớm nếu là bài đầu
   const nutBL = bai.locator('[role="button"][aria-label^="Bình luận về bài viết"], [data-ad-rendering-role="comment_button"]').first();
   if ((await nutBL.count()) === 0) return '';
   const hopThoaiTruoc = await page.locator('[role="dialog"]').count();

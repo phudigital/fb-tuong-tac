@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA, ghi } from './chung.mjs';
+import { khongGheLai } from './nguon.mjs';
 
 export const GIU = { nhatKyNgay: 30, soGhiNgay: 60, tamNgay: 14, loiNgay: 7, logByte: 1_048_576 };
 const NGAY = 86400_000;
@@ -76,6 +77,43 @@ export function catTep(tep, loc) {
   return 0;
 }
 
+/** Cắt log dịch vụ TẠI CHỖ (giữ nguyên tệp): launchd / tiến trình đang chạy giữ tệp mở để ghi tiếp, nếu thay tệp
+ *  bằng tệp mới thì chúng ghi vào tệp đã bị gỡ (vô hình, vẫn chiếm ổ). Trả số byte bớt. */
+export function catTaiCho(tep, byte) {
+  for (let lan = 0; lan < 3; lan++) {
+    let co;
+    try {
+      co = fs.statSync(tep).size;
+    } catch {
+      return 0;
+    }
+    if (co <= byte) return 0;
+    const fd = fs.openSync(tep, 'r+');
+    try {
+      const buf = Buffer.alloc(byte);
+      fs.readSync(fd, buf, 0, byte, co - byte);
+      const duoi = buf.subarray(buf.indexOf(10) + 1);
+      if (fs.fstatSync(fd).size !== co) continue; // vừa có dòng mới — đọc lại
+      fs.writeSync(fd, duoi, 0, duoi.length, 0);
+      fs.ftruncateSync(fd, duoi.length);
+      return co - duoi.length;
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+  return 0;
+}
+
+/** Số ngày giữ sổ ghi: tối thiểu GIU.soGhiNgay, và đủ cho "không ghé lại trong N ngày" dài nhất của các Trang. */
+function ngayGiuSoGhi(data) {
+  try {
+    const cfg = JSON.parse(fs.readFileSync(path.join(data, 'config.json'), 'utf8'));
+    return Math.max(GIU.soGhiNgay, ...(cfg.trang || []).map((t) => khongGheLai(t) + 1));
+  } catch {
+    return GIU.soGhiNgay;
+  }
+}
+
 function kichThuoc(dir, boQua = new Set()) {
   let tong = 0;
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -110,7 +148,7 @@ export function donRac({ now = new Date(), data = DATA } = {}) {
     if (n > 0) chiTiet.push(`${rel}: bớt ${kb(n)}`);
   };
   cat('chay.log', (t) => locNhatKy(t, moc(GIU.nhatKyNgay).toISOString()));
-  cat('so-ghi.jsonl', (t) => locSoGhi(t, moc(GIU.soGhiNgay).toISOString()));
+  cat('so-ghi.jsonl', (t) => locSoGhi(t, moc(ngayGiuSoGhi(data)).toISOString()));
 
   const xoaCu = (thuMuc, ngay) => {
     let n = 0;
@@ -134,7 +172,9 @@ export function donRac({ now = new Date(), data = DATA } = {}) {
 
   for (const thuMuc of ['', 'nhip']) {
     for (const ten of dsTep(path.join(data, thuMuc)).filter((t) => LOG_DICH_VU.test(t))) {
-      cat(path.join(thuMuc, ten), (t) => catDuoi(t, GIU.logByte));
+      const rel = path.join(thuMuc, ten);
+      const n = catTaiCho(path.join(data, rel), GIU.logByte);
+      if (n > 0) chiTiet.push(`${rel}: bớt ${kb(n)}`);
     }
   }
   return { truoc, sau: kichThuoc(data, BO_QUA), chiTiet };

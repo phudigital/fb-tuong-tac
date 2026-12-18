@@ -74,7 +74,10 @@ function phienGia({ nhan }) {
       chamBai: async (_ai, _t, ds) => ds.map((b) => ({ id: b.id, nen: true, diem: 9, lyDo: '', camXuc: 'Thích', binhLuan: `Câu cho ${b.id} nè, vui ghê`, loiCau: null })),
       thaCamXuc: async (_p, id) => (goi.camXuc.push(id), 'Thích'),
       binhLuan: async (_p, id, cau) => goi.binhLuan.push([id, cau]),
-      docNhanOSoan: async (_p, id) => nhan[id] ?? '',
+      docNhanOSoan: async (_p, id) => {
+        if (nhan[id] instanceof Error) throw nhan[id];
+        return nhan[id] ?? '';
+      },
       veDauBangTin: async () => {}, cuonChuot: async () => {}, ngu: async () => {},
     },
   };
@@ -82,7 +85,7 @@ function phienGia({ nhan }) {
 }
 
 test('tuongTacBai kiemNhan: nhãn ô soạn không phải tên Trang → bỏ bài, không cảm xúc / bình luận, không lỗi, không tạm dừng', async () => {
-  const { phien, goi } = phienGia({ nhan: { a1: '', b1: 'Bình luận dưới tên Trang A' } });
+  const { phien, goi } = phienGia({ nhan: { a1: 'Bình luận dưới tên Một Người', b1: 'Bình luận dưới tên Trang A' } });
   await tuongTacBai(phien, [bai('a1', 'A'), bai('b1', 'B')], { kiemNhan: true, diemToiThieu: 5, diemBinhLuan: 5 });
   assert.deepEqual(goi.camXuc, ['b1']);
   assert.deepEqual(goi.binhLuan.map((x) => x[0]), ['b1']);
@@ -97,4 +100,20 @@ test('tuongTacBai kiemNhan ở chế độ thử cũng kiểm nhãn (để khôn
   await tuongTacBai(phien, [bai('a1', 'A')], { kiemNhan: true, diemToiThieu: 5, diemBinhLuan: 5 });
   assert.deepEqual(goi.binhLuan, []);
   assert.deepEqual(goi.camXuc, []);
+});
+
+test('tuongTacBai kiemNhan: không đọc được nhãn (ô soạn chưa mở) → bỏ lượt này nhưng không ghi bỏ qua vĩnh viễn', async () => {
+  const { phien, goi } = phienGia({ nhan: { a1: '', b1: 'Bình luận dưới tên Trang A' } });
+  await tuongTacBai(phien, [bai('a1', 'A'), bai('b1', 'B')], { kiemNhan: true, diemToiThieu: 5, diemBinhLuan: 5 });
+  assert.deepEqual(goi.camXuc, ['b1']);
+  assert.equal(phien.tom.loi, 0);
+  assert.equal(goi.so.filter((x) => x.khoa && /a1/.test(x.khoa)).length, 0, 'không ghi gì cho a1 → lượt sau thử lại');
+});
+
+test('tuongTacBai kiemNhan: bài đầu không còn trên trang → ghi lỗi, dừng lượt sớm, không ghi bỏ qua', async () => {
+  const { phien, goi } = phienGia({ nhan: { a1: new Error('bài không còn trên bảng tin (dấu vết: loi/x.json)'), b1: 'Bình luận dưới tên Trang A' } });
+  await tuongTacBai(phien, [bai('a1', 'A'), bai('b1', 'B')], { kiemNhan: true, diemToiThieu: 5, diemBinhLuan: 5 });
+  assert.deepEqual(goi.camXuc, []);
+  assert.equal(phien.tom.loi, 1);
+  assert.equal(goi.so.filter((x) => x.loai === 'bo_qua').length, 0);
 });
