@@ -69,6 +69,57 @@ struct TrangTT: Codable, Hashable, Identifiable {
         guard let v = tranNgay?[k], v.count == 2 else { return nil }
         return (v[0], v[1])
     }
+    /// Đã đủ mọi hạn mức trong ngày (cảm xúc / bình luận / ghé có chỉ tiêu > 0).
+    var duHomNay: Bool {
+        let ds = ["camXuc", "binhLuan", "ghe"].compactMap { tran($0) }.filter { $0.1 > 0 }
+        if !ds.isEmpty { return ds.allSatisfy { $0.0 >= $0.1 } }
+        return camXucToiDa + binhLuanToiDa > 0 && camXuc >= camXucToiDa && binhLuan >= binhLuanToiDa
+    }
+    /// Trạng thái hoạt động một Trang, theo thứ tự ưu tiên: đang chạy lượt > đã tắt > tạm dừng > cần đăng nhập > chạy nền tắt > đủ hôm nay > đang hoạt động.
+    func hienTrang(dichVuChay: Bool) -> HienTrang {
+        if dangChay != nil { return .dangChay }
+        if !bat { return .daTat }
+        if tamDung != nil { return .tamDung }
+        if !coHoSo || dangNhap?.tinhTrang == "loi" || dangNhap?.tinhTrang == "chua" { return .canDangNhap }
+        if !dichVuChay { return .chayNenTat }
+        if duHomNay { return .duHomNay }
+        return .hoatDong
+    }
+}
+
+enum HienTrang {
+    case hoatDong, dangChay, duHomNay, tamDung, canDangNhap, chayNenTat, daTat
+    /// Trang có đang được bộ lịch cho chạy không (dùng để làm mờ hàng không hoạt động).
+    var chay: Bool { self == .hoatDong || self == .dangChay || self == .duHomNay }
+    var nhom: String {
+        switch self {
+        case .hoatDong, .dangChay, .duHomNay: return "hoạt động"
+        case .tamDung: return "tạm dừng"
+        case .canDangNhap: return "cần đăng nhập"
+        case .chayNenTat, .daTat: return "đã tắt"
+        }
+    }
+    var bieuTuong: String {
+        switch self {
+        case .hoatDong: return "play.circle.fill"
+        case .dangChay: return "bolt.circle.fill"
+        case .duHomNay: return "checkmark.circle.fill"
+        case .tamDung: return "pause.circle.fill"
+        case .canDangNhap: return "exclamationmark.circle.fill"
+        case .chayNenTat: return "moon.circle.fill"
+        case .daTat: return "stop.circle.fill"
+        }
+    }
+    /// Chấm màu cho menu thanh trên.
+    var cham: String {
+        switch self {
+        case .hoatDong, .duHomNay: return "🟢"
+        case .dangChay: return "🔵"
+        case .tamDung: return "🟠"
+        case .canDangNhap: return "🔴"
+        case .chayNenTat, .daTat: return "⚪️"
+        }
+    }
 }
 struct NguonTT: Codable, Hashable, Identifiable {
     let id: String, loai: String, ten: String, bat: Bool

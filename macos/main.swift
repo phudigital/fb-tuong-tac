@@ -134,8 +134,10 @@ final class UngDung: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDe
         else if !t.coHoSo { trangThai = "⚠︎ chưa đăng nhập" }
         else if let d = t.dangNhap, d.tinhTrang == "loi" { trangThai = "⚠︎ \(d.moTa.lowercased())" }
         else if t.tamDung != nil { trangThai = "⏸ tạm dừng" }
-        else if !t.bat { trangThai = "tắt" }
-        let m = NSMenuItem(title: "\(t.ten)  —  💬 \(t.binhLuan)/\(t.binhLuanToiDa)  👍 \(t.camXuc)/\(t.camXucToiDa)  \(trangThai)", action: nil, keyEquivalent: "")
+        else if !t.bat { trangThai = "đã tắt" }
+        else if !kho.dichVuChay { trangThai = "chạy nền tắt" }
+        let ht = t.hienTrang(dichVuChay: kho.dichVuChay)
+        let m = NSMenuItem(title: "\(ht.cham) \(t.ten)  —  💬 \(t.binhLuan)/\(t.binhLuanToiDa)  👍 \(t.camXuc)/\(t.camXucToiDa)  \(trangThai)", action: nil, keyEquivalent: "")
         let sub = NSMenu()
         if let d = t.tamDung { sub.addItem(dongChu("Tạm dừng tới \(gioNgan(d.den)) — \(d.lyDo ?? "")", "pause.circle")) }
         if t.loi > 0 { sub.addItem(dongChu("\(t.loi) lỗi hôm nay: \(String((t.loiCuoi ?? "").prefix(70)))", "exclamationmark.triangle")) }

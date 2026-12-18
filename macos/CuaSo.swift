@@ -168,6 +168,7 @@ struct DaiTrangThai: View {
                             .help("“Tốt” = đã xác nhận trong 48 giờ qua (lượt chạy có tương tác, lấy từ Firefox hoặc bấm Kiểm).")
                     }
                     .font(.callout).foregroundStyle(.secondary)
+                    DemHienTrang(ds: ds, dichVuChay: kho.dichVuChay).padding(.top, 2)
                 }
                 Spacer()
                 if kho.dangKiemDangNhap { ProgressView().controlSize(.small) }
@@ -185,6 +186,31 @@ struct DaiTrangThai: View {
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 10).fill(.quaternary.opacity(0.5)))
+    }
+}
+
+/// "● 2 hoạt động  ● 1 tạm dừng  ● 0 đã tắt" — đếm Trang theo trạng thái.
+struct DemHienTrang: View {
+    let ds: [TrangTT]
+    let dichVuChay: Bool
+    var body: some View {
+        let hs = ds.map { $0.hienTrang(dichVuChay: dichVuChay) }
+        let nhom: [(String, Color, Int)] = [
+            ("hoạt động", .green, hs.filter { $0.nhom == "hoạt động" }.count),
+            ("tạm dừng", .orange, hs.filter { $0.nhom == "tạm dừng" }.count),
+            ("cần đăng nhập", .red, hs.filter { $0.nhom == "cần đăng nhập" }.count),
+            ("đã tắt", .gray, hs.filter { $0.nhom == "đã tắt" }.count),
+        ]
+        HStack(spacing: 14) {
+            ForEach(nhom.filter { $0.2 > 0 || $0.0 == "hoạt động" || $0.0 == "tạm dừng" }, id: \.0) { n in
+                HStack(spacing: 5) {
+                    Circle().fill(n.1).frame(width: 9, height: 9)
+                    Text("\(n.2) \(n.0)").fontWeight(n.2 > 0 ? .semibold : .regular)
+                }
+                .foregroundStyle(n.2 > 0 ? .primary : .secondary)
+            }
+        }
+        .font(.callout)
     }
 }
 
@@ -208,12 +234,7 @@ struct HangTrang: View {
     let batDauKeo: () -> Void
     @ObservedObject var kho = Kho.chung
 
-    var trangThaiChu: (String, Color)? {
-        if let d = t.dangChay { return ("Đang \(d.viec ?? "chạy")…", .blue) }
-        if let d = t.tamDung { return ("Tạm dừng tới \(gioNgan(d.den))", .orange) }
-        if !t.bat { return ("Đã tắt khỏi lịch", .secondary) }
-        return nil
-    }
+    var ht: HienTrang { t.hienTrang(dichVuChay: kho.dichVuChay) }
     var dangNhapXau: Bool { !t.coHoSo || t.dangNhap?.tinhTrang == "loi" || t.dangNhap?.tinhTrang == "chua" }
     var canChuY: Bool {
         dangNhapXau || t.tamDung != nil || (t.luotVua?.hong ?? false)
@@ -230,14 +251,9 @@ struct HangTrang: View {
                     .help("Kéo để đổi thứ tự")
                     .onDrag { batDauKeo(); return NSItemProvider(object: t.ma as NSString) }
                 Text(t.ten).font(.title3.bold()).lineLimit(1)
+                    .foregroundStyle(ht.chay ? .primary : .secondary)
+                NhanHienTrang(t: t, ht: ht)
                 NhanDangNhap(t: t)
-                if let tt = trangThaiChu {
-                    HStack(spacing: 4) {
-                        if t.dangChay != nil { ProgressView().controlSize(.mini) } else { Circle().fill(tt.1).frame(width: 7, height: 7) }
-                        Text(tt.0).font(.caption)
-                    }
-                    .padding(.horizontal, 7).padding(.vertical, 2).background(Capsule().fill(tt.1.opacity(0.12)))
-                }
                 Spacer(minLength: 8)
                 Menu {
                     Button("Mọi nguồn đang bật") { kho.chayThat(t) }
@@ -248,6 +264,8 @@ struct HangTrang: View {
                     .help("Chạy một lượt thật mọi nguồn đang bật. Bấm mũi tên để chọn một nguồn.")
                 if t.tamDung != nil {
                     Button { kho.dieuKhien(["bo-tam-dung", t.ma]) } label: { Label("Bỏ tạm dừng", systemImage: "play.circle") }
+                        .buttonStyle(.borderedProminent).tint(.orange)
+                        .help("Cho Trang chạy lại ngay theo nhịp.")
                 } else {
                     Menu {
                         Button("Tạm dừng 6 giờ") { kho.dieuKhien(["tam-dung", t.ma, "6"]) }
@@ -286,6 +304,7 @@ struct HangTrang: View {
                 }
             }
             .padding(.leading, 26)
+            .opacity(ht.chay ? 1 : 0.45)
 
             HStack(alignment: .firstTextBaseline, spacing: 16) {
                 DongLuotVua(v: t.luotVua, coTenNguon: true)
@@ -339,18 +358,83 @@ struct HangTrang: View {
                 .padding(.leading, 26)
             }
         }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor)))
+        .padding(12).padding(.leading, 6)
+        .background(RoundedRectangle(cornerRadius: 12).fill(ht.chay ? Color(nsColor: .controlBackgroundColor) : Color(nsColor: .windowBackgroundColor)))
+        .overlay(alignment: .leading) {
+            UnevenVach(mau: ht.mau)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(canChuY ? Color.orange.opacity(0.7) : Color.secondary.opacity(0.2), lineWidth: canChuY ? 1.5 : 1))
     }
 
     var keTiepChu: String {
-        if !t.bat { return "Trang tắt" }
+        if !t.bat { return "không chạy — Trang đã tắt (gạt công tắc để bật lại)" }
+        if let d = t.tamDung { return "không chạy tới \(gioNgan(d.den)) — đang tạm dừng\(d.lyDo.map { " (\($0))" } ?? "")" }
+        if !kho.dichVuChay { return "không chạy — chạy nền đang tắt" }
         if coNhip {
             if let k = t.keTiep { return "\(k) · \(t.lyDoKeTiep ?? "")" }
             return t.lyDoKeTiep ?? "—"
         }
         return t.keTiep ?? "—"
+    }
+}
+
+/// Vạch màu trạng thái ở mép trái hàng Trang.
+struct UnevenVach: View {
+    let mau: Color
+    var body: some View { Rectangle().fill(mau).frame(width: 5) }
+}
+
+extension HienTrang {
+    var mau: Color {
+        switch self {
+        case .hoatDong: return .green
+        case .dangChay: return .blue
+        case .duHomNay: return .teal
+        case .tamDung: return .orange
+        case .canDangNhap: return .red
+        case .chayNenTat, .daTat: return .gray
+        }
+    }
+    func chu(_ t: TrangTT) -> String {
+        switch self {
+        case .hoatDong: return "Đang hoạt động"
+        case .dangChay: return "Đang chạy: \(t.dangChay?.viec ?? "lượt")"
+        case .duHomNay: return "Đang hoạt động · đã đủ hôm nay"
+        case .tamDung: return "Tạm dừng đến \(t.tamDung.map { gioNgan($0.den) } ?? "?")"
+        case .canDangNhap: return "Ngưng — cần đăng nhập"
+        case .chayNenTat: return "Ngưng — chạy nền tắt"
+        case .daTat: return "Đã tắt"
+        }
+    }
+    var giaiThich: String {
+        switch self {
+        case .hoatDong: return "Trang đang bật, bộ lịch tự chạy lượt khi tới nhịp."
+        case .dangChay: return "Đang có một lượt chạy cho Trang này."
+        case .duHomNay: return "Trang đang bật và đã đủ chỉ tiêu ngày; tối chỉ bù nếu còn thiếu."
+        case .tamDung: return "Bộ lịch bỏ qua Trang này tới giờ hết tạm dừng. Bấm “Bỏ tạm dừng” để chạy lại ngay."
+        case .canDangNhap: return "Trang đang bật nhưng hết/chưa có đăng nhập nên không chạy được. Vào ⋯ → Đăng nhập lại."
+        case .chayNenTat: return "Trang đang bật nhưng chạy nền (dịch vụ) đang tắt nên không lượt nào tự chạy."
+        case .daTat: return "Trang đã tắt khỏi lịch, không tự chạy. Gạt công tắc để bật."
+        }
+    }
+}
+
+/// Nhãn trạng thái lớn: "● Đang hoạt động" / "⏸ Tạm dừng đến 15:20" / "■ Đã tắt"…
+struct NhanHienTrang: View {
+    let t: TrangTT
+    let ht: HienTrang
+    var body: some View {
+        HStack(spacing: 5) {
+            if ht == .dangChay { ProgressView().controlSize(.mini) } else { Image(systemName: ht.bieuTuong) }
+            Text(ht.chu(t)).lineLimit(1)
+        }
+        .font(.callout.weight(.semibold))
+        .foregroundColor(ht == .daTat || ht == .chayNenTat ? .secondary : ht.mau)
+        .padding(.horizontal, 9).padding(.vertical, 3)
+        .background(Capsule().fill(ht.mau.opacity(0.16)))
+        .overlay(Capsule().stroke(ht.mau.opacity(0.45), lineWidth: 1))
+        .help(ht.giaiThich)
     }
 }
 
