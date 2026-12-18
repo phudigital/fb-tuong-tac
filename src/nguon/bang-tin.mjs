@@ -3,11 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ngauNhien, nguNgauNhien, DATA, ngayVN, ghi } from '../lib/chung.mjs';
 import { cuonChuot } from '../lib/trinh-duyet.mjs';
-import { luotBangTin, locBai, khoaBai, thaCamXuc, binhLuan, veDauBangTin, docNhanOSoan, coTenTrang, conTrenTrang, layLinkBai } from '../lib/bang-tin.mjs';
+import { luotBangTin, locBai, khoaBai, thaCamXuc, binhLuan, veDauBangTin, docNhanOSoan, coTenTrang, conTrenTrang, layLinkBai, xemVideo, moTaXemVideo } from '../lib/bang-tin.mjs';
 import { chamBai } from '../lib/cham-bai.mjs';
 import { daXuLy, cauGanDay } from '../lib/so-ghi.mjs';
 
-const CONG_CU = { chamBai, thaCamXuc, binhLuan, docNhanOSoan, veDauBangTin, cuonChuot, conTrenTrang, layLinkBai, ngu: nguNgauNhien };
+const CONG_CU = { chamBai, thaCamXuc, binhLuan, docNhanOSoan, veDauBangTin, cuonChuot, conTrenTrang, layLinkBai, xemVideo, ngu: nguNgauNhien };
 
 /** Tương tác với danh sách bài đang hiện trên trang (bảng tin hoặc nhóm). Dùng chung cho nguồn nhóm.
  *  ngCanh.chiBinhLuan: chỉ bình luận (không thả cảm xúc), số bài theo hạn bình luận.
@@ -15,8 +15,13 @@ const CONG_CU = { chamBai, thaCamXuc, binhLuan, docNhanOSoan, veDauBangTin, cuon
  *  (feed nhóm trộn nhóm Trang đã vào với nhóm chỉ tài khoản cá nhân vào). */
 export async function tuongTacBai(phien, tatCa, { ngCanh, diemToiThieu = 6, diemBinhLuan = 0, nhanDem = 'bảng tin', kiemNhan = false } = {}) {
   const { cfg, trang, page, thu, so, han, tom } = phien;
-  const { chamBai, thaCamXuc, binhLuan, docNhanOSoan, veDauBangTin, cuonChuot, conTrenTrang, layLinkBai, ngu: nguNgauNhien } = { ...CONG_CU, ...(phien.cc || {}) };
+  const { chamBai, thaCamXuc, binhLuan, docNhanOSoan, veDauBangTin, cuonChuot, conTrenTrang, layLinkBai, xemVideo, ngu: nguNgauNhien } = { ...CONG_CU, ...(phien.cc || {}) };
   // Bài chưa có link (mốc giờ chưa được rê chuột) → lấy link trước khi ghi sổ, để app mở được bài. Khoá chống trùng giữ nguyên.
+  // Bài có video → ở lại xem (≤ 3 phút xem hết, dài hơn xem một đoạn) trước khi tương tác. Hỏng thì bỏ qua, không tính lỗi.
+  const xem = async (b, id, khoa) => {
+    const kq = await Promise.resolve().then(() => xemVideo(page, id, { khoa })).catch(() => null);
+    if (kq) phien.ghi(`${moTaXemVideo(kq)} — ${b.tacGia}`);
+  };
   const boSungLink = async (b, id) => {
     if (!b.link && !thu) b.link = (await Promise.resolve().then(() => layLinkBai(page, id)).catch(() => null)) || null;
   };
@@ -78,11 +83,15 @@ export async function tuongTacBai(phien, tatCa, { ngCanh, diemToiThieu = 6, diem
         }
       }
       if (chiBL) {
-        if (!thu) await cuonChuot(page, ngauNhien(1, 3));
+        if (!thu) {
+          await cuonChuot(page, ngauNhien(1, 3));
+          await xem(b, c.id, khoa);
+        }
       } else if (thu) {
         phien.ghi(`${await thaCamXuc(page, c.id, c.camXuc, { thu, khoa })} — ${b.tacGia}`);
       } else {
         await cuonChuot(page, ngauNhien(1, 3)); // lướt qua lại một chút trước khi dừng ở bài
+        await xem(b, c.id, khoa);
         const cx = await thaCamXuc(page, c.id, c.camXuc, { khoa });
         await boSungLink(b, c.id);
         phien.ghiSo({ loai: 'cam_xuc', khoa, tacGia: b.tacGia, camXuc: cx, link: b.link, noiDungBai: b.noiDung.slice(0, 200) });

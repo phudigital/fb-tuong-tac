@@ -2,7 +2,7 @@
 // và có thể bình luận dưới tên Trang. Dùng chung cho nguồn nhóm (chế độ ghé) và nguồn bài của Trang.
 import { nguNgauNhien, ngauNhien } from './chung.mjs';
 import { kiemBiChan } from './trinh-duyet.mjs';
-import { luotBangTin, khoaBai, thaCamXuc, binhLuan, layLinkBai } from './bang-tin.mjs';
+import { luotBangTin, khoaBai, thaCamXuc, binhLuan, layLinkBai, xemVideo, moTaXemVideo } from './bang-tin.mjs';
 import { goiAI, bocJSON, taoPromptGhe, chuanHoaGhe } from './cham-bai.mjs';
 import { daGhe, chuanHoaNguoi, cauGanDay } from './so-ghi.mjs';
 import { khongGheLai } from './nguon.mjs';
@@ -85,7 +85,7 @@ export function laLinkNguoi(u) {
   return Boolean(m) && !KHONG_PHAI_NGUOI.has(m[1].toLowerCase());
 }
 
-const CONG_CU = { luotBangTin, kiemBiChan, goiAI, thaCamXuc, binhLuan, layLinkBai, ngu: nguNgauNhien };
+const CONG_CU = { luotBangTin, kiemBiChan, goiAI, thaCamXuc, binhLuan, layLinkBai, xemVideo, ngu: nguNgauNhien };
 
 /** Ghé một người. Trả 'ghe' | 'bo-qua' | 'loi'. BI_CHAN / SAI_DANH_TINH được ném lên phiên.
  *  Đã làm gì công khai (thả cảm xúc / bấm gửi bình luận) mà sau đó hỏng → vẫn ghi sổ ghé để không ghé lại người này.
@@ -147,6 +147,11 @@ export async function gheMot(phien, nguoi) {
       if (!b.link && !thu) b.link = (await Promise.resolve().then(() => cc.layLinkBai(page, b.id)).catch(() => null)) || null;
     };
     const muonBL = Boolean(ketQua.binhLuan) && (thu || conTran(phien, 'binhLuan') > 0);
+    if (!thu && (muonBL || conTran(phien, 'camXuc') > 0)) {
+      // bài có video → xem trước (≤ 3 phút xem hết, dài hơn một đoạn); hỏng thì bỏ qua
+      const xv = await Promise.resolve().then(() => cc.xemVideo(page, b.id, { khoa })).catch(() => null);
+      if (xv) phien.ghi(`${moTaXemVideo(xv)} — ${nguoi.ten}`);
+    }
     if (thu) {
       phien.ghi(`${await cc.thaCamXuc(page, b.id, ketQua.camXuc, { thu, khoa })} — ${nguoi.ten}`);
     } else if (conTran(phien, 'camXuc') > 0) {

@@ -189,6 +189,66 @@ export async function layLinkBai(page, id) {
   }
 }
 
+// ---- Xem video trước khi tương tác ----
+const XEM_HET_DUOI = 180; // giây: video ngắn hơn hoặc bằng thì xem hết
+const DOAN_XEM = [15, 40]; // giây: video dài hơn / không rõ độ dài thì xem một đoạn
+
+/** Số giây sẽ xem: video ≤ 3 phút → phần còn lại tới hết; dài hơn hoặc không rõ độ dài → một đoạn ngẫu nhiên 15–40 giây. */
+export function thoiGianXem(thoiLuong, daChay = 0) {
+  if (Number.isFinite(thoiLuong) && thoiLuong > 0 && thoiLuong <= XEM_HET_DUOI) return Math.max(0, Math.round(thoiLuong - (daChay || 0)));
+  return ngauNhien(DOAN_XEM[0], DOAN_XEM[1]);
+}
+
+const mmss = (g) => `${Math.floor(g / 60)}:${String(Math.round(g) % 60).padStart(2, '0')}`;
+
+/** Một dòng nhật ký cho kết quả xemVideo. */
+export function moTaXemVideo({ thoiLuong, giay, het, phat }) {
+  const dai = Number.isFinite(thoiLuong) && thoiLuong > 0 ? mmss(thoiLuong) : null;
+  if (!phat) return `video ${dai ?? ''}${dai ? ' ' : ''}không tự phát — bỏ qua xem`;
+  return `xem video ${mmss(het && dai ? thoiLuong : giay)}${dai ? `/${dai}` : ''} (${het ? 'hết' : 'một đoạn'})`;
+}
+
+/** Bài có video: đưa video vào giữa màn hình, để Facebook tự phát (không bấm, không bật tiếng) và ở lại xem
+ *  theo thoiGianXem. Chỉ đọc trạng thái video (độ dài, đang ở giây nào) để biết khi nào xong.
+ *  Video lặp lại (reel) hoặc kết thúc → coi là đã xem hết. Không tự phát / đứng hình ~10 giây → thôi xem.
+ *  Không có video → null. Không bao giờ ném lỗi. */
+export async function xemVideo(page, id, { khoa } = {}) {
+  try {
+    const bai = await dungBai(page, id, khoa);
+    if (!bai) return null;
+    const v = bai.locator('video').first();
+    if ((await v.count()) === 0) return null;
+    await v.scrollIntoViewIfNeeded().catch(() => {});
+    const doc = () => v.evaluate((e) => ({ d: e.duration, t: e.currentTime, chay: !e.paused && !e.ended, ket: e.ended })).catch(() => null);
+    let s = await doc();
+    for (let i = 0; i < 12 && s && !(Number.isFinite(s.d) && s.d > 0); i++) {
+      await ngu(500);
+      s = await doc();
+    }
+    if (!s) return null;
+    const thoiLuong = Number.isFinite(s.d) && s.d > 0 ? s.d : null;
+    const muc = thoiGianXem(thoiLuong, s.t);
+    const bd = Date.now();
+    let truoc = s.t;
+    let dungYen = 0;
+    let phat = s.chay;
+    let het = false;
+    while ((Date.now() - bd) / 1000 < muc) {
+      await ngu(Math.min(2000, Math.max(200, muc * 1000 - (Date.now() - bd))));
+      const n = await doc();
+      if (!n) break;
+      if (n.ket || n.t < truoc - 1) { het = true; break; } // hết, hoặc reel quay lại từ đầu
+      if (n.t > truoc + 0.2) { phat = true; dungYen = 0; } else if ((dungYen += 2) >= 10) break;
+      truoc = n.t;
+    }
+    const giay = Math.round((Date.now() - bd) / 1000);
+    if (!het && thoiLuong && thoiLuong <= XEM_HET_DUOI && phat && dungYen < 10 && giay >= muc - 1) het = true;
+    return { thoiLuong, giay, het, phat };
+  } catch {
+    return null;
+  }
+}
+
 /** Chọn bài vừa mở theo link: link bài mở thành hộp thoại phủ lên bảng tin (bảng tin phía sau có thể có bài chia sẻ
  *  lại cùng link), nên ưu tiên bài trong hộp thoại; không có thì bài trùng link; còn đúng một bài thì lấy; mơ hồ → null. */
 export function chonBaiMoRa(trongHop, tatCa, url) {
