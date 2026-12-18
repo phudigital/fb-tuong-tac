@@ -98,6 +98,25 @@ struct ManTongQuan: View {
                 }
                 .padding().background(RoundedRectangle(cornerRadius: 10).fill(.quaternary.opacity(0.5)))
 
+                if let ds = kho.trangThai?.trang, !ds.isEmpty {
+                    let tot = ds.filter { $0.dangNhap?.tot == true }.count
+                    HStack(spacing: 12) {
+                        Image(systemName: tot == ds.count ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.exclamationmark")
+                            .font(.title).foregroundStyle(tot == ds.count ? .green : .orange)
+                        VStack(alignment: .leading) {
+                            Text("Đăng nhập: \(tot)/\(ds.count) Trang tốt").font(.headline)
+                            Text("“Tốt” = đã xác nhận trong 48 giờ qua (lượt chạy có tương tác, lấy từ Firefox hoặc bấm Kiểm).")
+                                .font(.callout).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if kho.dangKiemDangNhap { ProgressView().controlSize(.small) }
+                        Button("Kiểm đăng nhập") { kho.kiemDangNhap() }
+                            .disabled(kho.dangKiemDangNhap)
+                            .help("Mở Chrome ẩn từng Trang, vào trang cá nhân xem còn đăng nhập và đúng danh nghĩa Trang không. Chỉ đọc, không tương tác. Trang đang chạy lượt thì bỏ qua.")
+                    }
+                    .padding().background(RoundedRectangle(cornerRadius: 10).fill(.quaternary.opacity(0.5)))
+                }
+
                 if !kho.canXuLy.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(kho.canXuLy, id: \.self) { Label($0, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
@@ -153,6 +172,7 @@ struct TheTrang: View {
                 }
                 .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(mau.opacity(0.12)))
             }
+            DongDangNhap(t: t)
             if let cx = t.tran("camXuc"), let bl = t.tran("binhLuan"), let gh = t.tran("ghe") {
                 ThanhHanMuc(ten: "Cảm xúc hôm nay", da: cx.0, toiDa: cx.1, mau: .pink)
                 ThanhHanMuc(ten: "Bình luận hôm nay", da: bl.0, toiDa: bl.1, mau: .blue)
@@ -223,6 +243,41 @@ struct TheTrang: View {
         .padding()
         .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor)))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(.quaternary))
+    }
+}
+
+/// Dòng trạng thái đăng nhập trên thẻ Trang: nhãn màu + thời điểm xác nhận; chưa tốt thì có nút xử lý ngay.
+struct DongDangNhap: View {
+    let t: TrangTT
+    @ObservedObject var kho = Kho.chung
+
+    var body: some View {
+        let d = t.dangNhap ?? DangNhapTT(tinhTrang: t.coHoSo ? "chua-kiem" : "chua", kq: nil, ts: nil, chiTiet: nil)
+        let (chu, mau) = d.nhan
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: d.tot ? "checkmark.seal.fill" : d.tinhTrang == "chua-kiem" ? "questionmark.circle" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(mau)
+                Text(chu).font(.callout.weight(.medium)).foregroundStyle(mau == .secondary ? Color.secondary : mau)
+                if let ts = d.ts { Text("· \(gioNgan(ts))").font(.caption).foregroundStyle(.secondary) }
+                Spacer()
+                if d.tinhTrang != "chua" {
+                    Button("Kiểm") { kho.kiemDangNhap(ma: t.ma) }
+                        .controlSize(.small).disabled(kho.dangKiemDangNhap || t.dangChay != nil)
+                }
+            }
+            if d.tinhTrang == "loi", let c = d.chiTiet, !c.isEmpty {
+                Text(c).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+            if d.tinhTrang == "loi" || d.tinhTrang == "chua" {
+                HStack {
+                    Button("Lấy từ Firefox…") { kho.layTuFirefox(ma: t.ma, ten: t.ten) }
+                    Button("Đăng nhập lại…") { kho.dangNhap(ma: t.ma, ten: t.ten) }.disabled(t.dangChay != nil)
+                }
+                .controlSize(.small)
+            }
+        }
+        .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(mau.opacity(0.08)))
     }
 }
 
@@ -309,6 +364,8 @@ struct ManNhatKy: View {
                     Button("Mở chay.log trong Console") { MoiTruong.moTep(MoiTruong.tepNhatKy, ung: "Console") }
                     Button("Mở lich-err.log (lỗi dịch vụ)") { MoiTruong.moTep(MoiTruong.thuMucDuLieu + "/lich-err.log", ung: "Console") }
                     Button("Mở thư mục dữ liệu") { MoiTruong.moTep(MoiTruong.thuMucDuLieu) }
+                    Divider()
+                    Button("Dọn rác ngay…") { kho.donRacNgay() }
                 } label: { Image(systemName: "ellipsis.circle") }
                     .menuStyle(.borderlessButton).fixedSize()
             }

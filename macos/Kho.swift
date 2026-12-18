@@ -9,6 +9,29 @@ struct TamDung: Codable, Hashable { let den: String; let lyDo: String? }
 struct DangChay: Codable, Hashable { let pid: Int; let viec: String?; let tu: String? }
 struct GanNhat: Codable, Hashable { let ts: String; let loai: String; let tacGia: String? }
 struct BinhLuanGan: Codable, Hashable { let ts: String; let tacGia: String?; let noiDung: String?; let link: String? }
+/// Trạng thái đăng nhập (src/lib/dang-nhap-tt.mjs): tinhTrang chua | loi | tot | chua-kiem; kq tot | het-phien | bi-chan | sai-trang | loi.
+struct DangNhapTT: Codable, Hashable {
+    let tinhTrang: String
+    let kq: String?, ts: String?, chiTiet: String?
+    var tot: Bool { tinhTrang == "tot" }
+    var moTa: String {
+        switch kq {
+        case "het-phien": return "Hết phiên — cần đăng nhập lại"
+        case "bi-chan": return "Facebook đòi xác minh"
+        case "sai-trang": return "Không ở danh nghĩa Trang"
+        case "loi": return "Kiểm lỗi"
+        default: return "Lỗi đăng nhập"
+        }
+    }
+    var nhan: (String, Color) {
+        switch tinhTrang {
+        case "chua": return ("Chưa đăng nhập", .red)
+        case "loi": return (moTa, .orange)
+        case "tot": return ("Đăng nhập tốt", .green)
+        default: return ("Chưa kiểm đăng nhập", .secondary)
+        }
+    }
+}
 struct TrangTT: Codable, Hashable, Identifiable {
     let ma: String, ten: String, bat: Bool
     let camXuc: Int, camXucToiDa: Int, binhLuan: Int, binhLuanToiDa: Int, loi: Int
@@ -18,6 +41,7 @@ struct TrangTT: Codable, Hashable, Identifiable {
     let tamDung: TamDung?
     let dangChay: DangChay?
     let coHoSo: Bool
+    let dangNhap: DangNhapTT?
     let ganNhat: GanNhat?
     let binhLuanGanDay: [BinhLuanGan]
     let tranNgay: [String: [Int]]?    // {binhLuan:[đã, trần], camXuc:[…], ghe:[…]}
@@ -36,8 +60,22 @@ struct NguonTT: Codable, Hashable, Identifiable {
     let homNay: [String: Int]
     let toiDa: [String: Int]
     let canhBao: String?
-    var bieuTuong: String { loai == "bang-tin" ? "newspaper" : loai == "bai-minh" ? "bubble.left.and.bubble.right" : "person.3" }
-    var tenNgan: String { loai == "bang-tin" ? "Bảng tin" : loai == "bai-minh" ? "Người bình luận bài của Trang" : ten }
+    var bieuTuong: String {
+        switch loai {
+        case "bang-tin": return "newspaper"
+        case "bai-minh": return "bubble.left.and.bubble.right"
+        case "nhom-feed": return "rectangle.stack.person.crop"
+        default: return "person.3"
+        }
+    }
+    var tenNgan: String {
+        switch loai {
+        case "bang-tin": return "Bảng tin"
+        case "bai-minh": return "Người bình luận bài của Trang"
+        case "nhom-feed": return "Feed nhóm"
+        default: return ten
+        }
+    }
 }
 struct TrangThai: Codable { let gioHoatDong: String; let coCuaSo: Bool?; let trang: [TrangTT] }
 
@@ -179,6 +217,9 @@ final class Kho: ObservableObject {
         if !dichVuChay { ds.append("Chạy nền theo lịch đang tắt") }
         for t in trangThai?.trang ?? [] {
             if !t.coHoSo { ds.append("\(t.ten): chưa đăng nhập Facebook") }
+            else if let d = t.dangNhap, d.tinhTrang == "loi" {
+                ds.append("\(t.ten): \(d.moTa.lowercased())\(d.chiTiet.map { $0.isEmpty ? "" : " — \($0.prefix(120))" } ?? "")")
+            }
             if let d = t.tamDung { ds.append("\(t.ten): tạm dừng tới \(gioNgan(d.den)) — \(d.lyDo ?? "")") }
             if t.loi > 0 { ds.append("\(t.ten): \(t.loi) lỗi hôm nay") }
             for n in t.nguon ?? [] {
@@ -319,6 +360,63 @@ final class Kho: ObservableObject {
                 self.bao(ma0 == 0 ? "Đã lấy đăng nhập từ Firefox" : "Có Trang chưa lấy được đăng nhập",
                          kq.isEmpty ? String(ra.suffix(600)) : kq)
                 self.lamMoi()
+            }
+        }
+    }
+
+    @Published var dangKiemDangNhap = false
+
+    /// Kiểm đăng nhập (Chrome ẩn, chỉ đọc /me). ma nil = mọi Trang. Trang đang chạy lượt thì bỏ qua.
+    func kiemDangNhap(ma: String? = nil) {
+        if dangKiemDangNhap { return }
+        dangKiemDangNhap = true
+        DispatchQueue.global().async {
+            let (ma0, ra) = MoiTruong.chayMay(["src/dieu-khien.mjs", "kiem-dang-nhap"] + (ma.map { [$0] } ?? []))
+            struct KQ: Decodable { let ma: String; let ten: String?; let kq: String?; let chiTiet: String? }
+            let dong = ra.split(separator: "\n").last { $0.hasPrefix("[{") || $0 == "[]" }
+            let ds = dong.flatMap { try? JSONDecoder().decode([KQ].self, from: Data($0.utf8)) }
+            DispatchQueue.main.async {
+                self.dangKiemDangNhap = false
+                self.lamMoi()
+                guard ma0 == 0, let ds else {
+                    self.bao("Không kiểm được đăng nhập", String(ra.suffix(600)))
+                    return
+                }
+                let chu = ds.map { k -> String in
+                    let ten = k.ten ?? k.ma
+                    switch k.kq {
+                    case "tot": return "✓ \(ten): đăng nhập tốt"
+                    case nil: return "… \(ten): \(k.chiTiet ?? "chưa kiểm")"
+                    default:
+                        let d = DangNhapTT(tinhTrang: "loi", kq: k.kq, ts: nil, chiTiet: k.chiTiet)
+                        return "✗ \(ten): \(d.moTa)\(k.chiTiet.map { $0.isEmpty ? "" : " — \($0.prefix(160))" } ?? "")"
+                    }
+                }.joined(separator: "\n")
+                self.bao(ds.allSatisfy { $0.kq == "tot" } ? "Đăng nhập tốt" : "Kết quả kiểm đăng nhập", chu)
+            }
+        }
+    }
+
+    /// Dọn nhật ký / tệp tạm cũ ngay (giữ cấu hình, hồ sơ đăng nhập, trạng thái).
+    func donRacNgay() {
+        guard hoi("Dọn rác ngay?",
+                  "Cắt nhật ký cũ hơn 30 ngày, sổ ghi cũ hơn 60 ngày; xoá tệp chạy thử / việc cũ hơn 14 ngày, dấu vết lỗi cũ hơn 7 ngày; cắt log dịch vụ còn 1 MB cuối.\nKhông đụng cấu hình, hồ sơ đăng nhập, tạm dừng. Dịch vụ nền vẫn tự dọn mỗi ngày.",
+                  "Dọn ngay") else { return }
+        DispatchQueue.global().async {
+            let (ma0, ra) = MoiTruong.chayMay(["src/dieu-khien.mjs", "don-rac"])
+            struct KQ: Decodable { let truoc: Double; let sau: Double; let chiTiet: [String] }
+            let dong = ra.split(separator: "\n").last { $0.hasPrefix("{") }
+            let kq = dong.flatMap { try? JSONDecoder().decode(KQ.self, from: Data($0.utf8)) }
+            DispatchQueue.main.async {
+                guard ma0 == 0, let kq else {
+                    self.bao("Dọn rác lỗi", String(ra.suffix(600)))
+                    return
+                }
+                let mb = { (n: Double) in String(format: "%.1f MB", n / 1_048_576) }
+                self.bao("Đã dọn rác: \(mb(kq.truoc)) → \(mb(kq.sau))",
+                         kq.chiTiet.isEmpty ? "Không có gì cũ để dọn." : kq.chiTiet.joined(separator: "\n"))
+                self.docNhatKy(epBuoc: true)
+                self.docSoGhi(epBuoc: true)
             }
         }
     }

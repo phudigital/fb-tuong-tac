@@ -61,7 +61,7 @@ final class UngDung: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDe
         let ten: String
         if ds.contains(where: { $0.dangChay != nil }) { ten = "arrow.triangle.2.circlepath" }
         else if kho.trangThai == nil && kho.loiTrangThai != nil { ten = "exclamationmark.bubble" }
-        else if ds.contains(where: { $0.loi > 0 || $0.tamDung != nil || !$0.coHoSo }) { ten = "exclamationmark.bubble" }
+        else if ds.contains(where: { $0.loi > 0 || $0.tamDung != nil || !$0.coHoSo || $0.dangNhap?.tinhTrang == "loi" }) { ten = "exclamationmark.bubble" }
         else if !kho.dichVuChay && kho.trangThai != nil { ten = "hand.thumbsdown" }
         else { ten = "hand.thumbsup" }
         let anh = NSImage(systemSymbolName: ten, accessibilityDescription: "Xây Kênh Facebook")
@@ -131,6 +131,7 @@ final class UngDung: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDe
         var trangThai = "⏰ \(t.keTiep ?? "—")"
         if let d = t.dangChay { trangThai = "⟳ đang \(d.viec ?? "chạy")" }
         else if !t.coHoSo { trangThai = "⚠︎ chưa đăng nhập" }
+        else if let d = t.dangNhap, d.tinhTrang == "loi" { trangThai = "⚠︎ \(d.moTa.lowercased())" }
         else if t.tamDung != nil { trangThai = "⏸ tạm dừng" }
         else if !t.bat { trangThai = "tắt" }
         let m = NSMenuItem(title: "\(t.ten)  —  💬 \(t.binhLuan)/\(t.binhLuanToiDa)  👍 \(t.camXuc)/\(t.camXucToiDa)  \(trangThai)", action: nil, keyEquivalent: "")

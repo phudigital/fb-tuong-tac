@@ -23,7 +23,7 @@ extension KeyedDecodingContainer where K == KhoaTuDo {
 
 /// Một nguồn của Trang: bảng tin, nhóm, người bình luận bài của Trang (spec 5.1). Mặc định giống src/lib/nguon.mjs.
 struct NguonCH: Codable, Hashable, Identifiable {
-    static let loaiHopLe = ["bang-tin", "nhom", "bai-minh"]
+    static let loaiHopLe = ["bang-tin", "nhom", "bai-minh", "nhom-feed"]
     var id = "bang-tin"
     var loai = "bang-tin"
     var bat = true
@@ -47,6 +47,8 @@ struct NguonCH: Codable, Hashable, Identifiable {
     var chiBinhLuan = false
     var kichBan: [String] = []
     var quyTac = ""
+    // feed nhóm (groups/feed)
+    var moiNhomLuot = 2
     // bài của Trang
     var soBai = 10
     var chiNguoiTrongNgay = 7
@@ -59,6 +61,10 @@ struct NguonCH: Codable, Hashable, Identifiable {
             n.id = "nhom-moi"; n.cuon = 8
             n.luotBinhLuan = 2; n.luotCamXuc = 5; n.luotGhe = 2
             n.ngayBinhLuan = 4; n.ngayCamXuc = 10; n.ngayGhe = 4
+        case "nhom-feed":
+            n.id = "feed-nhom"; n.cuon = 8
+            n.luotBinhLuan = 3; n.luotCamXuc = 5; n.ngayBinhLuan = 8; n.ngayCamXuc = 15
+            n.diemToiThieu = 5; n.diemBinhLuan = 5
         case "bai-minh":
             n.id = "bai-minh"; n.luotGhe = 4; n.ngayGhe = 8
             n.luotBinhLuan = 0; n.luotCamXuc = 0; n.ngayBinhLuan = 0; n.ngayCamXuc = 0
@@ -72,6 +78,7 @@ struct NguonCH: Codable, Hashable, Identifiable {
         switch loai {
         case "bang-tin": return "Bảng tin"
         case "bai-minh": return "Người bình luận bài của Trang"
+        case "nhom-feed": return "Feed nhóm"
         default: return ten.isEmpty ? (NguonCH.soNhom(url).map { "Nhóm \($0)" } ?? "Nhóm (chưa có link)") : ten
         }
     }
@@ -79,9 +86,12 @@ struct NguonCH: Codable, Hashable, Identifiable {
         switch loai {
         case "bang-tin": return "newspaper"
         case "bai-minh": return "bubble.left.and.bubble.right"
+        case "nhom-feed": return "rectangle.stack.person.crop"
         default: return "person.3"
         }
     }
+    /// Nguồn có phần chọn bài / bình luận kiểu nhóm (nhóm cụ thể hoặc feed các nhóm).
+    var kieuNhom: Bool { loai == "nhom" || loai == "nhom-feed" }
 
     /// Số / tên nhóm trong link facebook.com/groups/<…> (như idNhom ở bộ máy).
     static func soNhom(_ url: String) -> String? {
@@ -112,6 +122,7 @@ struct NguonCH: Codable, Hashable, Identifiable {
         n.chuDeUuTien = c.lay("chuDeUuTien", [String]()); n.giongVan = c.lay("giongVan", ""); n.tuNe = c.lay("tuNe", [String]())
         n.baiToiDaNgay = c.lay("baiToiDaNgay", n.baiToiDaNgay); n.gheTuBai = c.lay("gheTuBai", n.gheTuBai)
         n.chiBinhLuan = c.lay("chiBinhLuan", false); n.kichBan = c.lay("kichBan", [String]()); n.quyTac = c.lay("quyTac", "")
+        n.moiNhomLuot = c.lay("moiNhomLuot", n.moiNhomLuot)
         n.soBai = c.lay("soBai", n.soBai); n.chiNguoiTrongNgay = c.lay("chiNguoiTrongNgay", n.chiNguoiTrongNgay)
         self = n
     }
@@ -129,6 +140,14 @@ struct NguonCH: Codable, Hashable, Identifiable {
             try g("diemToiThieu", diemToiThieu); try g("diemBinhLuan", diemBinhLuan)
             try g("chuDeUuTien", chuDeUuTien); try g("giongVan", giongVan); try g("tuNe", tuNe)
             try g("baiToiDaNgay", baiToiDaNgay); try g("gheTuBai", gheTuBai)
+            try g("chiBinhLuan", chiBinhLuan); try g("quyTac", quyTac.trimmingCharacters(in: .whitespacesAndNewlines))
+            try g("kichBan", kichBan.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+        case "nhom-feed":
+            try g("moiLuot", ["cuon": cuon, "binhLuan": luotBinhLuan, "camXuc": luotCamXuc])
+            try g("moiNgay", ["binhLuan": ngayBinhLuan, "camXuc": ngayCamXuc])
+            try g("diemToiThieu", diemToiThieu); try g("diemBinhLuan", diemBinhLuan)
+            try g("chuDeUuTien", chuDeUuTien); try g("giongVan", giongVan); try g("tuNe", tuNe)
+            try g("baiToiDaNgay", baiToiDaNgay); try g("moiNhomLuot", moiNhomLuot)
             try g("chiBinhLuan", chiBinhLuan); try g("quyTac", quyTac.trimmingCharacters(in: .whitespacesAndNewlines))
             try g("kichBan", kichBan.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
         case "bai-minh":
@@ -693,6 +712,7 @@ struct FormTrang: View {
                     Menu {
                         Button("Bảng tin") { them("bang-tin") }.disabled(t.nguon.contains { $0.id == "bang-tin" })
                         Button("Nhóm…") { them("nhom") }
+                        Button("Feed nhóm (bài mới từ các nhóm đã tham gia)") { them("nhom-feed") }.disabled(t.nguon.contains { $0.loai == "nhom-feed" })
                         Button("Người bình luận bài của Trang") { them("bai-minh") }.disabled(t.nguon.contains { $0.id == "bai-minh" })
                     } label: { Label("Thêm nguồn", systemImage: "plus") }
                         .menuStyle(.borderlessButton).fixedSize()
@@ -729,6 +749,7 @@ struct FormTrang: View {
             let cd = ["tuong-tac": "tương tác tại nhóm", "ghe": "ghé người bình luận", "ca-hai": "tương tác + ghé"][n.cheDo] ?? n.cheDo
             return "\(cd) · \(lich)"
         case "bai-minh": return "ghé tối đa \(n.ngayGhe)/ngày · \(lich)"
+        case "nhom-feed": return "các nhóm đã tham gia · \(n.ngayCamXuc) cảm xúc, \(n.ngayBinhLuan) bình luận/ngày · \(lich)"
         default: return "\(n.ngayCamXuc) cảm xúc, \(n.ngayBinhLuan) bình luận/ngày · \(lich)"
         }
     }
@@ -772,6 +793,11 @@ struct FormNguon: View {
                     Text("Nổi bật (mặc định của nhóm)").tag("noi-bat")
                 }
             }
+            if n.loai == "nhom-feed" {
+                Text("Lướt facebook.com/groups/feed — bài mới từ mọi nhóm Trang đã tham gia. Bài nào ô bình luận không ghi tên Trang (Trang chưa vào nhóm đó) thì bỏ qua, không tạm dừng.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Stepper("Tối đa \(n.moiNhomLuot) bài mỗi nhóm trong một lượt", value: $n.moiNhomLuot, in: 1...5)
+            }
             if n.loai == "bai-minh" {
                 if !coLinkTrang { Label("Cần điền Link Trang ở trên.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
                 Stepper("Quét bình luận \(n.soBai) bài gần nhất của Trang", value: $n.soBai, in: 1...30)
@@ -798,7 +824,7 @@ struct FormNguon: View {
                 Stepper("Mỗi ngày: tối đa \(n.ngayGhe) người", value: $n.ngayGhe, in: 0...20)
             }
         }
-        if n.loai == "nhom" {
+        if n.kieuNhom {
             Section("Chọn bài trong nhóm") {
                 Stepper("AI chấm từ \(n.diemToiThieu)/10 mới tương tác", value: $n.diemToiThieu, in: 1...10)
                 Stepper("Từ \(n.diemBinhLuan)/10 mới bình luận (dưới mức chỉ thả cảm xúc)", value: $n.diemBinhLuan, in: 1...10)
@@ -810,7 +836,7 @@ struct FormNguon: View {
                     TextEditor(text: $n.giongVan).frame(minHeight: 44).font(.body)
                 }
             }
-            if n.cheDo != "ghe" {
+            if n.cheDo != "ghe" || n.loai == "nhom-feed" {
                 Section("Bình luận trong nhóm") {
                     Toggle("Chỉ bình luận (không thả cảm xúc)", isOn: $n.chiBinhLuan)
                     if n.chiBinhLuan {
@@ -828,7 +854,7 @@ struct FormNguon: View {
                     }
                 }
             }
-            if n.cheDo != "tuong-tac" {
+            if n.loai == "nhom" && n.cheDo != "tuong-tac" {
                 Section("Ghé người bình luận trong nhóm") {
                     Stepper("Lấy từ \(n.gheTuBai.soBai) bài nhiều bình luận nhất", value: $n.gheTuBai.soBai, in: 1...10)
                     Stepper("Tối đa \(n.gheTuBai.nguoiMoiBai) người mỗi bài", value: $n.gheTuBai.nguoiMoiBai, in: 1...15)
