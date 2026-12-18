@@ -128,7 +128,8 @@ final class UngDung: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDe
     }
 
     func mucTrang(_ t: TrangTT) -> NSMenuItem {
-        var trangThai = "⏰ \(t.keTiep ?? "—")"
+        let coNhip = kho.trangThai?.nhip != nil
+        var trangThai = "⏰ \(t.keTiep ?? (coNhip ? (t.lyDoKeTiep ?? "—") : "—"))"
         if let d = t.dangChay { trangThai = "⟳ đang \(d.viec ?? "chạy")" }
         else if !t.coHoSo { trangThai = "⚠︎ chưa đăng nhập" }
         else if let d = t.dangNhap, d.tinhTrang == "loi" { trangThai = "⚠︎ \(d.moTa.lowercased())" }
@@ -139,7 +140,12 @@ final class UngDung: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDe
         if let d = t.tamDung { sub.addItem(dongChu("Tạm dừng tới \(gioNgan(d.den)) — \(d.lyDo ?? "")", "pause.circle")) }
         if t.loi > 0 { sub.addItem(dongChu("\(t.loi) lỗi hôm nay: \(String((t.loiCuoi ?? "").prefix(70)))", "exclamationmark.triangle")) }
         if let g = t.ganNhat { sub.addItem(dongChu("Gần nhất \(gioNgan(g.ts)): \(g.loai == "binh_luan" ? "bình luận" : "cảm xúc") — \(g.tacGia ?? "")")) }
-        sub.addItem(dongChu("Lịch: \(t.lich.joined(separator: ", "))", "clock"))
+        if coNhip {
+            if let v = t.luotVua { sub.addItem(dongChu("Vừa \(gioNgan(v.ts)) · \(v.tenNguon ?? ""): \(v.moTa)", "clock.arrow.circlepath")) }
+            sub.addItem(dongChu("Kế: \(t.keTiep.map { "\($0) — " } ?? "")\(t.lyDoKeTiep ?? "")", "forward.end"))
+        } else {
+            sub.addItem(dongChu("Lịch: \(t.lich.joined(separator: ", "))", "clock"))
+        }
         sub.addItem(.separator())
         let ranh = t.dangChay == nil && t.coHoSo
         sub.addItem(muc("Chạy ngay 1 lượt…", #selector(chayThat(_:)), tuongTrung: "play.fill", dt: t.ma, bat: ranh))

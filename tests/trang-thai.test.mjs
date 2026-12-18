@@ -79,7 +79,7 @@ test('trangThai: theo nhịp có mô tả nhịp, lượt vừa lấy từ lich-
   assert.match(tt.nhip, /nhịp/);
   const a = tt.trang.find((t) => t.ma === 'fb-a');
   assert.equal(a.nguon[0].luotVua.loi, 6);
-  assert.equal(a.luotVua.tenNguon, 'bang-tin');
+  assert.equal(a.luotVua.tenNguon, 'Bảng tin');
   assert.equal(typeof a.lyDoKeTiep, 'string');
   fs.rmSync(path.join(TMP, 'lich-nhip.json'));
 });
@@ -115,4 +115,11 @@ test('dieu-khien cua-so bat|tat: đổi headless trong cấu hình', async () =>
 test('trangThai: mỗi Trang có dangNhap (chưa có Cookies → chua)', () => {
   const c = trangThai().trang.find((t) => t.ma === 'fb-cu');
   assert.deepEqual(c.dangNhap, { tinhTrang: 'chua' });
+});
+
+test('sapXepTrang: đổi thứ tự Trang theo danh sách mã; mã thiếu giữ ở cuối theo thứ tự cũ; mã lạ bị bỏ', async () => {
+  const { sapXepTrang } = await import('../src/dieu-khien.mjs');
+  const cfg = { trang: [{ ma: 'a' }, { ma: 'b' }, { ma: 'c' }] };
+  sapXepTrang(cfg, ['c', 'x', 'a']);
+  assert.deepEqual(cfg.trang.map((t) => t.ma), ['c', 'a', 'b']);
 });

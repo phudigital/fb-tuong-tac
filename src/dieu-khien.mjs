@@ -57,6 +57,9 @@ function trangThaiNguon(t, n, so, loiHom, nhip) {
   };
 }
 
+const TEN_LOAI = { 'bang-tin': 'Bảng tin', 'bai-minh': 'Người bình luận bài Trang', 'nhom-feed': 'Feed nhóm' };
+const tenNgan = (n) => TEN_LOAI[n.loai] ?? n.ten;
+
 /** Trang: lượt kế sớm nhất trong các nguồn, lượt vừa mới nhất (kèm tên nguồn). */
 function gopNhip(t, ds) {
   const bat = ds.filter((n) => n.bat);
@@ -65,11 +68,20 @@ function gopNhip(t, ds) {
   let keTiep = null;
   let lyDoKeTiep = null;
   if (!t.bat) lyDoKeTiep = 'Trang đang tắt';
-  else if (coLuc.length) ({ keTiep, lyDoKeTiep } = { keTiep: coLuc[0].keTiep, lyDoKeTiep: `${coLuc[0].ten}: ${coLuc[0].lyDoKeTiep}` });
+  else if (coLuc.length) ({ keTiep, lyDoKeTiep } = { keTiep: coLuc[0].keTiep, lyDoKeTiep: `${tenNgan(coLuc[0])}: ${coLuc[0].lyDoKeTiep}` });
   else if (bat.length && bat.every((n) => n.lyDoKeTiep === 'đã đủ hôm nay')) lyDoKeTiep = 'đã đủ hôm nay';
   else lyDoKeTiep = bat.map((n) => n.lyDoKeTiep).find(Boolean) ?? 'không có nguồn đang bật';
   const vua = ds.filter((n) => n.luotVua).sort((a, b) => b.luotVua.ts.localeCompare(a.luotVua.ts))[0];
-  return { keTiep, lyDoKeTiep, luotVua: vua ? { ...vua.luotVua, nguon: vua.id, tenNguon: vua.ten } : null };
+  return { keTiep, lyDoKeTiep, luotVua: vua ? { ...vua.luotVua, nguon: vua.id, tenNguon: tenNgan(vua) } : null };
+}
+
+/** Đổi thứ tự Trang trong cấu hình theo danh sách mã (từ app kéo thả). */
+export function sapXepTrang(cfg, dsMa) {
+  const viTri = new Map(dsMa.map((m, i) => [m, i]));
+  const cu = cfg.trang.map((t, i) => [t, i]);
+  cu.sort(([a, i], [b, j]) => (viTri.get(a.ma) ?? 1e6 + i) - (viTri.get(b.ma) ?? 1e6 + j));
+  cfg.trang = cu.map(([t]) => t);
+  return cfg;
 }
 
 export function trangThai() {
@@ -145,6 +157,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       ghiCauHinh((cfg) => (cfg.headless = ma === 'tat'));
       console.log(ma === 'bat' ? 'Đã bật chạy có cửa sổ Chrome (từ lượt sau)' : 'Đã chuyển về chạy Chrome ẩn (từ lượt sau)');
       break;
+    case 'sap-xep': {
+      const ds = process.argv.slice(3);
+      ghiCauHinh((cfg) => sapXepTrang(cfg, ds));
+      console.log(`Đã sắp lại thứ tự Trang: ${ds.join(', ')}`);
+      break;
+    }
     case 'bat':
     case 'tat':
       ghiCauHinh((cfg) => (layTrang(cfg, ma).bat = lenh === 'bat'));
