@@ -3,17 +3,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ngauNhien, nguNgauNhien, DATA, ngayVN, ghi } from '../lib/chung.mjs';
 import { cuonChuot } from '../lib/trinh-duyet.mjs';
-import { luotBangTin, locBai, khoaBai, thaCamXuc, binhLuan, veDauBangTin } from '../lib/bang-tin.mjs';
+import { luotBangTin, locBai, khoaBai, thaCamXuc, binhLuan, veDauBangTin, docNhanOSoan, coTenTrang } from '../lib/bang-tin.mjs';
 import { chamBai } from '../lib/cham-bai.mjs';
 import { daXuLy, cauGanDay } from '../lib/so-ghi.mjs';
 
-const CONG_CU = { chamBai, thaCamXuc, binhLuan, veDauBangTin, cuonChuot, ngu: nguNgauNhien };
+const CONG_CU = { chamBai, thaCamXuc, binhLuan, docNhanOSoan, veDauBangTin, cuonChuot, ngu: nguNgauNhien };
 
 /** Tương tác với danh sách bài đang hiện trên trang (bảng tin hoặc nhóm). Dùng chung cho nguồn nhóm.
- *  ngCanh.chiBinhLuan: chỉ bình luận (không thả cảm xúc), số bài theo hạn bình luận. */
-export async function tuongTacBai(phien, tatCa, { ngCanh, diemToiThieu = 6, diemBinhLuan = 0, nhanDem = 'bảng tin' } = {}) {
+ *  ngCanh.chiBinhLuan: chỉ bình luận (không thả cảm xúc), số bài theo hạn bình luận.
+ *  kiemNhan: trước mỗi bài mở ô bình luận đọc nhãn "Bình luận dưới tên …" (không gõ); không phải tên Trang → bỏ bài
+ *  (feed nhóm trộn nhóm Trang đã vào với nhóm chỉ tài khoản cá nhân vào). */
+export async function tuongTacBai(phien, tatCa, { ngCanh, diemToiThieu = 6, diemBinhLuan = 0, nhanDem = 'bảng tin', kiemNhan = false } = {}) {
   const { cfg, trang, page, thu, so, han, tom } = phien;
-  const { chamBai, thaCamXuc, binhLuan, veDauBangTin, cuonChuot, ngu: nguNgauNhien } = { ...CONG_CU, ...(phien.cc || {}) };
+  const { chamBai, thaCamXuc, binhLuan, docNhanOSoan, veDauBangTin, cuonChuot, ngu: nguNgauNhien } = { ...CONG_CU, ...(phien.cc || {}) };
   const chiBL = Boolean(ngCanh?.chiBinhLuan);
   const ma = trang.ma;
   const ungVien = locBai(tatCa, (k) => daXuLy(ma, k, so));
@@ -47,6 +49,15 @@ export async function tuongTacBai(phien, tatCa, { ngCanh, diemToiThieu = 6, diem
     const khoa = khoaBai(b);
     const muonBL = duocBL.has(c.id);
     try {
+      if (kiemNhan) {
+        const nhan = await docNhanOSoan(page, c.id, { khoa });
+        if (!coTenTrang(nhan, trang.ten)) {
+          const ly = `không bình luận được dưới tên Trang (ô soạn: "${String(nhan).slice(0, 60) || 'không mở được'}")`;
+          phien.ghi(`bỏ bài ${b.tacGia}${b.nhom ? ` (${b.nhom})` : ''}: ${ly}`);
+          phien.ghiSo({ loai: 'bo_qua', khoa, tacGia: b.tacGia, ghiChu: ly.slice(0, 200) });
+          continue;
+        }
+      }
       if (chiBL) {
         if (!thu) await cuonChuot(page, ngauNhien(1, 3));
       } else if (thu) {

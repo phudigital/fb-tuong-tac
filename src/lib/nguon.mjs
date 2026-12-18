@@ -2,7 +2,7 @@
 // Đọc cấu hình, điền mặc định an toàn, kiểm hợp lệ, tính hạn mức ba tầng.
 import { docSo, demHomNay } from './so-ghi.mjs';
 
-export const LOAI_NGUON = ['bang-tin', 'nhom', 'bai-minh'];
+export const LOAI_NGUON = ['bang-tin', 'nhom', 'bai-minh', 'nhom-feed'];
 export const CHE_DO_NHOM = ['tuong-tac', 'ghe', 'ca-hai'];
 
 const MAC_DINH_TRAN = { binhLuan: 15, camXuc: 40, ghe: 10 };
@@ -20,6 +20,15 @@ const MAC_DINH = {
     chiBinhLuan: false, tuongTacCheo: false, kichBan: [], quyTac: '',
     baiToiDaNgay: 3,
     gheTuBai: { soBai: 4, nguoiMoiBai: 5 },
+  }),
+  'nhom-feed': () => ({
+    ten: 'Feed nhóm',
+    moiLuot: { cuon: 8, binhLuan: 3, camXuc: 5 },
+    moiNgay: { binhLuan: 8, camXuc: 15 },
+    diemToiThieu: 5, diemBinhLuan: 5,
+    baiToiDaNgay: 3, moiNhomLuot: 2,
+    chuDeUuTien: [], giongVan: '', tuNe: [],
+    chiBinhLuan: false, kichBan: [], quyTac: '',
   }),
   'bai-minh': () => ({
     soBai: 10,
@@ -95,6 +104,12 @@ export function kiemTrang(trang) {
       if (typeof n.tuongTacCheo !== 'boolean') loi.push(`${ten}: tuongTacCheo phải là true / false.`);
       if (n.chiBinhLuan && n.cheDo === 'ghe') canhBao.push(`${ten}: "chỉ bình luận" không có tác dụng ở chế độ chỉ ghé.`);
     }
+    if (n.loai === 'nhom-feed') {
+      if (!Array.isArray(n.kichBan) || n.kichBan.some((x) => typeof x !== 'string')) loi.push(`${ten}: kichBan phải là danh sách câu mẫu.`);
+      if (typeof n.quyTac !== 'string') loi.push(`${ten}: quyTac phải là chữ.`);
+      if (typeof n.chiBinhLuan !== 'boolean') loi.push(`${ten}: chiBinhLuan phải là true / false.`);
+      if (!(Number.isInteger(n.moiNhomLuot) && n.moiNhomLuot >= 1)) loi.push(`${ten}: moiNhomLuot phải là số nguyên ≥ 1.`);
+    }
     for (const m of n.lich || []) if (!MOC.test(m)) loi.push(`${ten}: mốc giờ "${m}" phải dạng HH:MM.`);
     for (const nhom of ['moiLuot', 'moiNgay']) {
       for (const [k, v] of Object.entries(n[nhom] || {})) {
@@ -141,6 +156,7 @@ export function hanMuc(trang, nguon, dong = docSo(), now = new Date()) {
 export function conViec(nguon, han) {
   if (nguon.loai === 'bang-tin') return han.camXuc > 0;
   if (nguon.loai === 'bai-minh') return han.ghe > 0;
+  if (nguon.loai === 'nhom-feed') return (nguon.chiBinhLuan ? han.binhLuan : han.camXuc) > 0;
   if (nguon.loai === 'nhom') {
     const tuongTac = nguon.cheDo !== 'ghe' && (nguon.chiBinhLuan ? han.binhLuan : han.camXuc) > 0;
     const ghe = nguon.cheDo !== 'tuong-tac' && han.ghe > 0;
