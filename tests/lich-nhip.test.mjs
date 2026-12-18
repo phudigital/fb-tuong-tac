@@ -175,3 +175,69 @@ test('nhipTrangThai: mô tả ngắn cho app', () => {
   assert.match(nhipTrangThai({}), /06:00–18:00/);
   assert.equal(nhipTrangThai({ lichNhip: { bat: false } }), null);
 });
+
+test('cauHinhNhip: khoảng nghỉ sai dạng (thiếu số, không phải mảng) → dùng mặc định', () => {
+  const nh = cauHinhNhip({ lichNhip: { nghi: [40], nghiToi: 'x', nghiSauRong: [30, 'a'], nghiChung: [7, 9], nghiBoQua: 'z', rongToiDa: -1 } });
+  assert.deepEqual(nh.nghi, [40, 90]);
+  assert.deepEqual(nh.nghiToi, [60, 120]);
+  assert.deepEqual(nh.nghiSauRong, [30, 45]);
+  assert.deepEqual(nh.nghiChung, [7, 9]);
+  assert.equal(nh.nghiBoQua, 10);
+  assert.equal(nh.rongToiDa, 4);
+});
+
+test('sauLuot: lượt 0 tương tác mà không lỗi (hết bài/người mới) → nghỉ như thường, không tính rỗng, không dừng', () => {
+  const st = rong();
+  const cfg = cfgVoi(trangA());
+  for (let i = 0; i < 6; i++) {
+    const r = sauLuot(st, cfg, trangA(), bt(), { camXuc: 0, binhLuan: 0, ghe: 0, loi: 0 }, luc('08:00'), { rd: rdThap });
+    assert.equal(r.dungHomNay, false);
+  }
+  const s = st.nguon['fb-a|bang-tin'];
+  assert.equal(s.rong, 0);
+  assert.ok(!s.dung);
+  assert.equal(gio(new Date(s.som)), '08:40');
+  const k = luotKe(cfg, trangA(), bt(), st, cx('fb-a', 2), luc('08:10'), { tamDung: khongDung });
+  assert.equal(gio(k.luc), '08:40');
+  assert.match(k.lyDo, /không có việc mới/);
+});
+
+test('dừng hôm nay được gỡ khi nguồn có tương tác mới (người dùng chạy tay sau khi sửa)', () => {
+  const st = rong();
+  const cfg = cfgVoi(trangA());
+  const so = cx('fb-a', 3);
+  let r;
+  for (let i = 0; i < 4; i++) r = sauLuot(st, cfg, trangA(), bt(), { camXuc: 0, binhLuan: 0, ghe: 0, loi: 2 }, luc('09:00'), { rd: rdThap, so });
+  assert.equal(r.dungHomNay, true);
+  assert.equal(chonViec(cfg, luc('11:30'), st, so, { tamDung: khongDung }), null);
+  assert.match(luotKe(cfg, trangA(), bt(), st, so, luc('11:30'), { tamDung: khongDung }).lyDo, /dừng hôm nay/);
+  const soMoi = [...so, ...cx('fb-a', 2, '11:00')];
+  assert.doesNotMatch(luotKe(cfg, trangA(), bt(), st, soMoi, luc('11:30'), { tamDung: khongDung }).lyDo, /dừng hôm nay/);
+  const v = chonViec(cfg, luc('11:30'), st, soMoi, { tamDung: khongDung });
+  assert.equal(v?.trang.ma, 'fb-a');
+  assert.ok(!st.nguon['fb-a|bang-tin'].dung);
+  assert.equal(st.nguon['fb-a|bang-tin'].rong, 0);
+});
+
+test('luotKe: không hứa giờ ngoài giờ hoạt động và không sớm hơn khoảng nghỉ chung', () => {
+  const cfg = { ...cfgVoi(trangA()), gioHoatDong: { batDau: '06:30', ketThuc: '22:00' } };
+  let k = luotKe(cfg, trangA(), bt(), rong(), [], luc('05:40'), { tamDung: khongDung });
+  assert.equal(gio(k.luc), '06:30');
+  k = luotKe(cfg, trangA(), bt(), rong(), cx('fb-a', 15), luc('22:30'), { tamDung: khongDung });
+  assert.equal(k.luc.toISOString(), luc('06:30', '2026-12-16').toISOString());
+  assert.match(k.lyDo, /mai/);
+  k = luotKe(cfg, trangA(), bt(), { ...rong(), chungSom: luc('11:40').toISOString() }, cx('fb-a', 2), luc('11:30'), { tamDung: khongDung });
+  assert.equal(gio(k.luc), '11:40');
+});
+
+test('luotKe / chonViec: cấu hình lạ hoặc tệp nhịp có mục hỏng không làm sập', () => {
+  const cfg = cfgVoi(trangA());
+  const nhom = { id: 'n', loai: 'nhom', cheDo: 'xyz', moiNgay: { camXuc: 2, binhLuan: 2, ghe: 5 } };
+  const t = trangA([nhom]);
+  const so = cx('fb-a', 2, '06:10', 'n');
+  const k = luotKe(cfg, t, nhom, rong(), so, luc('11:30'), { tamDung: khongDung });
+  assert.ok(k.luc === null || !Number.isNaN(k.luc.getTime()));
+  const hong = { ngay: '2026-12-14', chungSom: null, nguon: { 'fb-a|n': null, 'fb-a|bang-tin': 5 } };
+  assert.doesNotThrow(() => chonViec(cfgVoi(trangA()), luc('11:30'), hong, [], { tamDung: khongDung }));
+  assert.doesNotThrow(() => luotKe(cfgVoi(trangA()), trangA(), bt(), hong, [], luc('11:30'), { tamDung: khongDung }));
+});

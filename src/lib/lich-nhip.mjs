@@ -25,8 +25,21 @@ const TEP = () => path.join(DATA, 'lich-nhip.json');
 const khoa = (trang, nguon) => `${trang.ma}|${nguon.id}`;
 const sau = (now, phut) => new Date(now.getTime() + phut * 60_000).toISOString();
 
+const khoang = (v) => Array.isArray(v) && v.length === 2 && v.every((x) => Number.isFinite(x) && x >= 0) && v[0] < v[1];
+const soKhongAm = (v) => Number.isFinite(v) && v >= 0;
+const gioHop = (v) => typeof v === 'string' && /^\d{2}:\d{2}$/.test(v);
+
+/** Cấu hình nhịp = mặc định + cfg.lichNhip; giá trị sai dạng thì về mặc định (để vòng lịch không sập / lặp liên tục). */
 export function cauHinhNhip(cfg) {
-  return { ...MAC_DINH_NHIP, ...(cfg?.lichNhip || {}) };
+  const nh = { ...MAC_DINH_NHIP, ...(cfg?.lichNhip && typeof cfg.lichNhip === 'object' ? cfg.lichNhip : {}) };
+  for (const k of ['nghi', 'nghiToi', 'nghiSauRong', 'nghiChung']) if (!khoang(nh[k])) nh[k] = MAC_DINH_NHIP[k];
+  for (const k of ['nghiBoQua', 'xongTruoc']) if (!soKhongAm(nh[k])) nh[k] = MAC_DINH_NHIP[k];
+  if (!(Number.isInteger(nh.rongToiDa) && nh.rongToiDa >= 1)) nh.rongToiDa = MAC_DINH_NHIP.rongToiDa;
+  if (!gioHop(nh.batDau) || !gioHop(nh.ketThuc) || doiPhut(nh.batDau) >= doiPhut(nh.ketThuc)) {
+    nh.batDau = MAC_DINH_NHIP.batDau;
+    nh.ketThuc = MAC_DINH_NHIP.ketThuc;
+  }
+  return nh;
 }
 
 export function nhipTrangThai(cfg) {
@@ -78,6 +91,8 @@ export function tienDo(trang, nguon, so, now, nh = cauHinhNhip({})) {
 
 /** Trạng thái nhịp của hôm nay (sang ngày mới: bỏ nghỉ / dừng / đếm rỗng, giữ lượt cuối để app hiển thị). */
 export function moiNgay(st, now) {
+  if (!st.nguon || typeof st.nguon !== 'object') st.nguon = {};
+  for (const [k, v] of Object.entries(st.nguon)) if (!v || typeof v !== 'object') delete st.nguon[k];
   const hom = ngayVN(now);
   if (st.ngay === hom) return st;
   st.ngay = hom;
@@ -125,6 +140,11 @@ function buoi(nh, now) {
   return p < doiPhut(nh.ketThuc) ? 'ngay' : 'toi';
 }
 
+const tongLam = (td) => Object.values(td.lam).reduce((a, b) => a + b, 0);
+/** Nguồn đã dừng hôm nay còn dừng không: gỡ khi có tương tác mới sau lúc dừng (vd. người dùng sửa rồi bấm Chạy ngay). */
+const conDung = (s, td) => !!s.dung && !(Number.isFinite(s.lamLucDung) && tongLam(td) > s.lamLucDung);
+const dauNgay = (d) => new Date(d.getTime() - phutVN(d) * 60_000 - d.getUTCSeconds() * 1000 - d.getUTCMilliseconds());
+
 /** Chọn một nguồn để chạy bây giờ, hoặc null. */
 export function chonViec(cfg, now, st, so, { tamDung = dangTamDung } = {}) {
   const nh = cauHinhNhip(cfg);
@@ -138,8 +158,14 @@ export function chonViec(cfg, now, st, so, { tamDung = dangTamDung } = {}) {
     if (tamDung(trang.ma)) continue;
     for (const nguon of dsNguon(trang).filter((n) => n.bat !== false && LOAI_NGUON.includes(n.loai))) {
       const s = st.nguon[khoa(trang, nguon)] || {};
-      if (s.dung || (s.som && new Date(s.som) > now)) continue;
       const td = tienDo(trang, nguon, so, now, nh);
+      if (s.dung) {
+        if (conDung(s, td)) continue;
+        delete s.dung;
+        delete s.lamLucDung;
+        s.rong = 0;
+      }
+      if (s.som && new Date(s.som) > now) continue;
       if (td.du) continue;
       if (b === 'ngay' && !(td.tyLe > 0)) continue;
       ung.push({ trang, nguon, td });
@@ -152,7 +178,7 @@ export function chonViec(cfg, now, st, so, { tamDung = dangTamDung } = {}) {
 }
 
 /** Ghi kết quả một lượt vào trạng thái nhịp; trả về {dungHomNay} khi nguồn vừa bị dừng vì rỗng liền. */
-export function sauLuot(st, cfg, trang, nguon, tom, now, { rd = ngauNhien } = {}) {
+export function sauLuot(st, cfg, trang, nguon, tom, now, { rd = ngauNhien, so } = {}) {
   const nh = cauHinhNhip(cfg);
   moiNgay(st, now);
   const k = khoa(trang, nguon);
@@ -166,15 +192,18 @@ export function sauLuot(st, cfg, trang, nguon, tom, now, { rd = ngauNhien } = {}
   let vuaDung = false;
   if (tom.boQua) {
     s.som = sau(now, nh.nghiBoQua);
-  } else if (tong === 0) {
+  } else if (tong === 0 && (tom.loi || 0) > 0) {
+    // hỏng thật (lỗi khi thả / bình luận, không mở được…) → bù sớm; hỏng liền nhiều lượt → dừng hết hôm nay
     s.rong = (s.rong || 0) + 1;
     s.som = sau(now, rd(nh.nghiSauRong[0], nh.nghiSauRong[1]));
     if (s.rong >= nh.rongToiDa && !s.dung) {
       s.dung = true;
+      if (so) s.lamLucDung = tongLam(tienDo(trang, nguon, so, now, nh));
       vuaDung = true;
     }
   } else {
-    s.rong = 0;
+    // có tương tác, hoặc không có việc mới (hết bài / người chưa ghé) → nghỉ như thường
+    if (tong > 0) s.rong = 0;
     const [a, z] = buoi(nh, now) === 'toi' ? nh.nghiToi : nh.nghi;
     s.som = sau(now, rd(a, z));
   }
@@ -186,15 +215,15 @@ export function luotKe(cfg, trang, nguon, st, so, now = new Date(), { tamDung = 
   const nh = cauHinhNhip(cfg);
   if (!trang.bat || nguon.bat === false) return { luc: null, lyDo: 'tắt' };
   const s = (moiNgay(st, now).nguon[khoa(trang, nguon)]) || {};
-  if (s.dung) return { luc: null, lyDo: `dừng hôm nay: ${s.rong || nh.rongToiDa} lượt liền không tương tác được` };
+  const td = tienDo(trang, nguon, so, now, nh);
+  if (conDung(s, td)) return { luc: null, lyDo: `dừng hôm nay: ${s.rong || nh.rongToiDa} lượt liền không tương tác được` };
   const dung = tamDung(trang.ma);
   if (dung) return { luc: null, lyDo: `tạm dừng tới ${dung.den}` };
-  const td = tienDo(trang, nguon, so, now, nh);
   if (td.du) return { luc: null, lyDo: 'đã đủ hôm nay' };
   const b = buoi(nh, now);
   const dau = doiPhut(nh.batDau);
   const span = doiPhut(nh.ketThuc) - nh.xongTruoc - dau;
-  const homNay0 = new Date(now.getTime() - phutVN(now) * 60_000 - now.getUTCSeconds() * 1000 - now.getUTCMilliseconds());
+  const homNay0 = dauNgay(now);
   let nhip; // lúc nguồn bắt đầu chậm
   let lyDo;
   if (b === 'toi') {
@@ -209,14 +238,28 @@ export function luotKe(cfg, trang, nguon, st, so, now = new Date(), { tamDung = 
         .filter((k) => td.lam[k] < td.chiTieu[k])
         .map((k) => dau + Math.ceil((td.lam[k] / td.chiTieu[k]) * span) + 1),
     );
-    nhip = new Date(homNay0.getTime() + phut * 60_000);
+    nhip = Number.isFinite(phut) ? new Date(homNay0.getTime() + phut * 60_000) : now;
     lyDo = 'đúng nhịp';
   }
   let luc = nhip;
   if (s.som && new Date(s.som) > luc) {
     luc = new Date(s.som);
-    lyDo = s.rong ? 'bù sau lượt không tương tác' : s.lanCuoi?.boQua ? 'thử lại sau lượt bị bỏ qua' : 'nghỉ giữa lượt';
+    const lc = s.lanCuoi;
+    const rongVua = lc && !lc.boQua && !lc.loi && !(lc.camXuc || lc.binhLuan || lc.ghe);
+    lyDo = lc?.boQua ? 'thử lại sau lượt bị bỏ qua'
+      : rongVua ? 'nghỉ: lượt vừa không có việc mới'
+        : s.rong ? 'bù sau lượt không tương tác' : 'nghỉ giữa lượt';
   }
+  if (st.chungSom && new Date(st.chungSom) > luc) luc = new Date(st.chungSom);
   if (luc < now) luc = now;
+  // không hứa giờ ngoài giờ hoạt động: trước giờ mở → giờ mở; sau giờ đóng → sáng mai
+  const g = cfg.gioHoatDong || { batDau: '06:30', ketThuc: '22:00' };
+  const gd = doiPhut(g.batDau);
+  const p = phutVN(luc);
+  if (p < gd) luc = new Date(dauNgay(luc).getTime() + gd * 60_000);
+  else if (p >= doiPhut(g.ketThuc)) {
+    luc = new Date(dauNgay(luc).getTime() + (24 * 60 + Math.max(gd, dau + 1)) * 60_000);
+    lyDo = 'hết giờ hoạt động, mai chạy tiếp';
+  }
   return { luc, lyDo };
 }

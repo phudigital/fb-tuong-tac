@@ -112,7 +112,6 @@ struct ManTongQuan: View {
                         batDauKeo: { dangKeo = t.ma }
                     )
                     .onDrop(of: [.text], delegate: ThaTrang(dich: t.ma, ds: ds.map(\.ma), dangKeo: $dangKeo, kho: kho))
-                    .opacity(dangKeo == t.ma ? 0.5 : 1)
                 }
                 if ds.count > 1 {
                     Text("Kéo biểu tượng ≡ ở đầu hàng để đổi thứ tự Trang (hoặc dùng menu ⋯ → Lên trên / Xuống dưới).")

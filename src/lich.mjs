@@ -57,11 +57,14 @@ while (true) {
   await ngu(60_000);
 }
 
+// Trạng thái nhịp giữ trong bộ nhớ (chỉ dịch vụ này ghi tệp): ghi tệp lỗi (ổ đầy…) vẫn không làm mất khoảng nghỉ → không chạy lại liên tục.
+let stNhip = null;
+
 /** Một vòng theo nhịp: chọn nguồn chậm nhất (nếu có), chạy, ghi kết quả để tính lượt kế / bù. */
 async function luotNhip(cfg) {
   let st, viec;
   try {
-    st = docNhip();
+    st = stNhip ??= docNhip();
     viec = chonViec(cfg, new Date(), st, docSo());
   } catch (e) {
     ghi(`[lich] lỗi tính nhịp: ${e.message}`);
@@ -79,8 +82,12 @@ async function luotNhip(cfg) {
     tom = { camXuc: 0, binhLuan: 0, ghe: 0, loi: 1 };
   }
   try {
-    const { dungHomNay } = sauLuot(st, cfg, trang, nguon, tom, new Date());
-    ghiNhip(st);
+    const { dungHomNay } = sauLuot(st, cfg, trang, nguon, tom, new Date(), { so: docSo() });
+    try {
+      ghiNhip(st);
+    } catch (e) {
+      ghi(`[lich] không ghi được tệp nhịp (vẫn giữ trong bộ nhớ): ${e.message}`);
+    }
     if (dungHomNay) {
       const n = cauHinhNhip(cfg).rongToiDa;
       ghi(`[lich] ${trang.ma} ${nguon.id}: ${n} lượt liền không tương tác được — dừng nguồn này hết hôm nay`);
@@ -89,6 +96,7 @@ async function luotNhip(cfg) {
       });
     }
   } catch (e) {
-    ghi(`[lich] không ghi được trạng thái nhịp: ${e.message}`);
+    ghi(`[lich] lỗi cập nhật nhịp: ${e.message}`);
+    st.chungSom = new Date(Date.now() + 10 * 60_000).toISOString(); // tránh chạy lại ngay ở vòng sau
   }
 }
