@@ -69,3 +69,22 @@ test('conViec: nguồn còn việc theo loại và chế độ', () => {
   assert.equal(conViec({ loai: 'nhom', cheDo: 'ca-hai' }, h(0, 0, 1)), true);
   assert.equal(conViec({ loai: 'nhom', cheDo: 'ca-hai' }, h(0, 0, 0)), false);
 });
+
+test('dịch vụ lịch khởi động và chạy được vòng nhịp đầu tiên không lỗi', async () => {
+  const { spawn } = await import('node:child_process');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xkfb-dichvu-'));
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ zalo: false, gioHoatDong: { batDau: '00:00', ketThuc: '23:59' }, trang: [] }));
+  const p = spawn(process.execPath, [(await import('node:url')).fileURLToPath(new URL('../src/lich.mjs', import.meta.url))], { env: { ...process.env, XKFB_DATA: dir } });
+  let ra = '';
+  p.stdout.on('data', (d) => (ra += d));
+  p.stderr.on('data', (d) => (ra += d));
+  for (let i = 0; i < 150 && !ra.includes('bắt đầu'); i++) await new Promise((r) => setTimeout(r, 100));
+  await new Promise((r) => setTimeout(r, 1500)); // vòng đầu (dọn rác, đọc cấu hình, tính nhịp) chạy ngay sau dòng bắt đầu
+  p.kill();
+  fs.rmSync(dir, { recursive: true, force: true });
+  assert.match(ra, /\[lich\] bắt đầu/);
+  assert.doesNotMatch(ra, /lỗi|Error/);
+});

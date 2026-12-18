@@ -10,6 +10,9 @@ import { donRacMoiNgay } from './lib/don-rac.mjs';
 
 const daChay = docDaChay(); // "<ngày>|<mã>|<nguồn>|<HH:MM>" — giữ qua lần khởi động lại
 const lech = new Map(); // lệch phút ngẫu nhiên cố định cho từng mốc trong ngày
+// Trạng thái nhịp giữ trong bộ nhớ (chỉ dịch vụ này ghi tệp): ghi tệp lỗi (ổ đầy…) vẫn không làm mất khoảng nghỉ → không chạy lại liên tục.
+// Khai báo trước vòng lặp chính (vòng lặp chạy ngay khi nạp mô-đun).
+let stNhip = null;
 
 ghi('[lich] bắt đầu');
 while (true) {
@@ -56,9 +59,6 @@ while (true) {
   for (const k of lech.keys()) if (!k.startsWith(hom)) lech.delete(k);
   await ngu(60_000);
 }
-
-// Trạng thái nhịp giữ trong bộ nhớ (chỉ dịch vụ này ghi tệp): ghi tệp lỗi (ổ đầy…) vẫn không làm mất khoảng nghỉ → không chạy lại liên tục.
-let stNhip = null;
 
 /** Một vòng theo nhịp: chọn nguồn chậm nhất (nếu có), chạy, ghi kết quả để tính lượt kế / bù. */
 async function luotNhip(cfg) {
