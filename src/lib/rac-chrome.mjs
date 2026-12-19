@@ -5,7 +5,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DATA } from './chung.mjs';
+import { execFileSync } from 'node:child_process';
+import { DATA, ngu } from './chung.mjs';
+import { dangChay as dangChayMacDinh } from './khoa-chay.mjs';
 
 export const CACHE = {
   tranByte: 157_286_400, // trần Chrome tự giữ cho mỗi Trang (--disk-cache-size), 150 MB
@@ -154,4 +156,56 @@ export function hoSoMoCoi({ data = DATA, dsMa = null } = {}) {
     .filter((ma) => !dsMa.includes(ma))
     .sort()
     .map((ma) => ({ ma, byte: dungLuong(path.join(data, 'ho-so', ma)) }));
+}
+
+// ---- Chrome mất cha ----
+// Lượt chạy chết đột ngột (bị kill, máy ngủ giữa chừng…) có thể bỏ lại Chrome: tiến trình cha thành launchd (ppid 1),
+// vẫn ăn RAM và giữ khoá hồ sơ. Chỉ nhận đúng Chrome chính (không phải tiến trình con --type=…) mở hồ sơ của ta.
+
+const psMacDinh = () => execFileSync('/bin/ps', ['-axww', '-o', 'pid=,ppid=,command='], { encoding: 'utf8', maxBuffer: 32 * 1048576, timeout: 15_000 });
+
+/** Đọc kết quả `ps -axww -o pid=,ppid=,command=`, trả [{ pid, ma }] các Chrome mồ côi của ta. */
+export function timChromeMoCoi(psText, { data = DATA } = {}) {
+  const dau = [...new Set([data, duongThat(data)])].map((d) => `--user-data-dir=${d}${path.sep}ho-so${path.sep}`);
+  const kq = [];
+  for (const d of String(psText).split('\n')) {
+    const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(d);
+    if (!m || Number(m[2]) !== 1) continue;
+    const lenh = m[3];
+    if (lenh.includes(' --type=') || !/chrom(e|ium)/i.test(lenh.split(' --')[0])) continue;
+    for (const t of dau) {
+      const i = lenh.indexOf(t);
+      if (i < 0) continue;
+      const ma = lenh.slice(i + t.length).split(/\s/)[0];
+      if (/^\w[\w.-]*$/.test(ma) && !ma.includes('..')) kq.push({ pid: Number(m[1]), ma });
+      break;
+    }
+  }
+  return kq;
+}
+
+/**
+ * Dừng Chrome mồ côi theo đúng pid: SIGTERM, chờ `cho` ms, cái nào `ps` vẫn thấy là mồ côi thì SIGKILL.
+ * Bỏ qua Trang đang có lượt chạy còn sống. Không bao giờ ném lỗi. Trả danh sách đã gửi tín hiệu dừng.
+ */
+export async function donChromeMoCoi({ data = DATA, ps = psMacDinh, giet = process.kill.bind(process), dangChay = dangChayMacDinh, cho = 5000 } = {}) {
+  const tim = () => {
+    try {
+      return timChromeMoCoi(ps(), { data }).filter((x) => !dangChay(x.ma));
+    } catch {
+      return [];
+    }
+  };
+  const thu = (pid, tinHieu) => {
+    try {
+      giet(pid, tinHieu);
+    } catch {}
+  };
+  const ds = tim();
+  if (!ds.length) return ds;
+  for (const x of ds) thu(x.pid, 'SIGTERM');
+  await ngu(cho);
+  const conLai = new Set(tim().map((x) => x.pid));
+  for (const x of ds) if (conLai.has(x.pid)) thu(x.pid, 'SIGKILL');
+  return ds;
 }

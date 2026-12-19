@@ -5,9 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DATA, ghi } from './chung.mjs';
 import { khongGheLai } from './nguon.mjs';
-import { donCacheWeb } from './rac-chrome.mjs';
+import os from 'node:os';
+import { donCacheWeb, dungLuong } from './rac-chrome.mjs';
 
-export const GIU = { nhatKyNgay: 30, soGhiNgay: 60, tamNgay: 14, loiNgay: 7, logByte: 1_048_576 };
+// tamDoGio: tệp ghi dở (*.tmp, *.tam) của một lần ghi-rồi-đổi-tên bị ngắt; tamHeThongGio: mục xkfb-* trong thư mục tạm hệ thống.
+export const GIU = { nhatKyNgay: 30, soGhiNgay: 60, tamNgay: 14, loiNgay: 7, logByte: 1_048_576, tamDoGio: 1, tamHeThongGio: 24 };
 // Ổ thấp: dưới `thapByte` thì xoá sạch cache web Chrome (tối đa mỗi `moiGio` giờ một lần); dọn xong vẫn dưới `baoByte` thì báo người.
 export const O_DIA = { thapByte: 5 * 2 ** 30, baoByte: 2 * 2 ** 30, moiGio: 1 };
 const NGAY = 86400_000;
@@ -181,6 +183,48 @@ export function donRac({ now = new Date(), data = DATA } = {}) {
     }
   }
   return { truoc, sau: kichThuoc(data, BO_QUA), chiTiet };
+}
+
+const TEP_TAM_DO = /\.(tmp|tam)$/;
+
+/** Xoá tệp ghi dở (*.tmp, *.tam) cũ hơn GIU.tamDoGio giờ ở gốc dữ liệu và các thư mục con cấp một (trừ ho-so). Trả số tệp. */
+export function donTamDo({ data = DATA, now = new Date() } = {}) {
+  const moc = now - GIU.tamDoGio * 3600_000;
+  let con = [];
+  try {
+    con = fs.readdirSync(data, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== 'ho-so').map((e) => e.name);
+  } catch {}
+  let n = 0;
+  for (const thuMuc of ['', ...con]) {
+    for (const ten of dsTep(path.join(data, thuMuc)).filter((t) => TEP_TAM_DO.test(t))) {
+      const p = path.join(data, thuMuc, ten);
+      try {
+        if (fs.statSync(p).mtimeMs < moc) (fs.rmSync(p, { force: true }), n++);
+      } catch {}
+    }
+  }
+  return n;
+}
+
+/** Xoá mục `xkfb-*` (của phần mềm này: cập nhật, lấy cookie Firefox, đóng gói, kiểm thử) cũ hơn GIU.tamHeThongGio giờ trong thư mục tạm hệ thống. */
+export function donTamHeThong({ tmp = os.tmpdir(), now = new Date() } = {}) {
+  const moc = now - GIU.tamHeThongGio * 3600_000;
+  const kq = { n: 0, byte: 0 };
+  let ds = [];
+  try {
+    ds = fs.readdirSync(tmp).filter((t) => t.startsWith('xkfb-'));
+  } catch {}
+  for (const ten of ds) {
+    const p = path.join(tmp, ten);
+    try {
+      if (!(fs.lstatSync(p).mtimeMs < moc)) continue;
+      const byte = dungLuong(p);
+      fs.rmSync(p, { recursive: true, force: true });
+      kq.n++;
+      kq.byte += byte;
+    } catch {}
+  }
+  return kq;
 }
 
 // Mốc các lần dọn: { luc: lần dọn hằng ngày, apLuc: lần dọn vì ổ thấp }.

@@ -199,3 +199,76 @@ test('hoSoMoCoi: hồ sơ không còn trong cấu hình → báo kèm dung lư�
   assert.deepEqual(hoSoMoCoi({ data: m.data, dsMa: null }), []);
   assert.deepEqual(hoSoMoCoi({ data: m.data, dsMa: [] }), []);
 });
+
+// ---- Chrome mất cha ----
+const { timChromeMoCoi, donChromeMoCoi } = await import('../src/lib/rac-chrome.mjs');
+const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const HELPER = '/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Helpers/Google Chrome Helper (Renderer).app/Contents/MacOS/Google Chrome Helper (Renderer)';
+const DL = '/Users/x/Library/Application Support/Xay Kenh Facebook';
+const dong = (pid, ppid, lenh) => `${String(pid).padStart(5)} ${String(ppid).padStart(5)} ${lenh}`;
+
+test('timChromeMoCoi: chỉ nhận Chrome chính, dùng hồ sơ của ta, đã mất tiến trình cha', () => {
+  const ps = [
+    dong(101, 1, `${CHROME} --disable-breakpad --user-data-dir=${DL}/ho-so/fb-a --remote-debugging-pipe about:blank`),
+    dong(102, 4321, `${CHROME} --user-data-dir=${DL}/ho-so/fb-b --remote-debugging-pipe about:blank`),
+    dong(103, 1, `${HELPER} --type=renderer --user-data-dir=${DL}/ho-so/fb-a --lang=vi`),
+    dong(104, 1, `${CHROME} --user-data-dir=/Users/x/Library/Application Support/Google/Chrome`),
+    dong(105, 1, `${CHROME} --user-data-dir=${DL}-khac/ho-so/fb-a`),
+    dong(106, 1, `${CHROME} --user-data-dir=${DL}/ho-so/fb-c`),
+    dong(107, 1, `/usr/bin/grep --user-data-dir=${DL}/ho-so/../../x`),
+    'dòng rác không có số',
+    '',
+  ].join('\n');
+  assert.deepEqual(timChromeMoCoi(ps, { data: DL }), [
+    { pid: 101, ma: 'fb-a' },
+    { pid: 106, ma: 'fb-c' },
+  ]);
+});
+
+test('timChromeMoCoi: dữ liệu là symlink → nhận cả đường dẫn thật', () => {
+  const m = may();
+  const lk = path.join(TMP, `lk-chrome-${stt}`);
+  fs.symlinkSync(m.data, lk);
+  const that = fs.realpathSync(m.data);
+  const ps = dong(201, 1, `${CHROME} --user-data-dir=${that}/ho-so/fb-a --remote-debugging-pipe`);
+  assert.deepEqual(timChromeMoCoi(ps, { data: lk }), [{ pid: 201, ma: 'fb-a' }]);
+});
+
+const HAI_MO_COI = [
+  dong(301, 1, `${CHROME} --user-data-dir=${DL}/ho-so/fb-a --remote-debugging-pipe`),
+  dong(302, 1, `${CHROME} --user-data-dir=${DL}/ho-so/fb-b --remote-debugging-pipe`),
+].join('\n');
+
+test('donChromeMoCoi: dừng đúng pid mồ côi; Trang đang có lượt chạy thì bỏ qua; còn lì thì SIGKILL', async () => {
+  const goi = [];
+  const kq = await donChromeMoCoi({
+    data: DL,
+    ps: () => HAI_MO_COI,
+    giet: (pid, tinHieu) => goi.push([pid, tinHieu]),
+    dangChay: (ma) => (ma === 'fb-b' ? { pid: 1 } : null),
+    cho: 1,
+  });
+  assert.deepEqual(kq, [{ pid: 301, ma: 'fb-a' }]);
+  assert.deepEqual(goi, [[301, 'SIGTERM'], [301, 'SIGKILL']]);
+});
+
+test('donChromeMoCoi: SIGTERM xong Chrome đã thoát → không SIGKILL', async () => {
+  const goi = [];
+  let lan = 0;
+  await donChromeMoCoi({ data: DL, ps: () => (lan++ ? '' : HAI_MO_COI), giet: (pid, t) => goi.push([pid, t]), dangChay: () => null, cho: 1 });
+  assert.deepEqual(goi, [[301, 'SIGTERM'], [302, 'SIGTERM']]);
+});
+
+test('donChromeMoCoi: không có Chrome mồ côi → không chờ, không dừng gì', async () => {
+  const goi = [];
+  const kq = await donChromeMoCoi({ data: DL, ps: () => dong(1, 0, '/sbin/launchd'), giet: (...a) => goi.push(a), dangChay: () => null, cho: 60_000 });
+  assert.deepEqual([kq, goi], [[], []]);
+});
+
+test('donChromeMoCoi: ps lỗi hoặc dừng tiến trình lỗi → không ném lỗi', async () => {
+  const hong = () => {
+    throw new Error('hỏng');
+  };
+  assert.deepEqual(await donChromeMoCoi({ data: DL, ps: hong, giet: hong, dangChay: () => null, cho: 1 }), []);
+  assert.equal((await donChromeMoCoi({ data: DL, ps: () => HAI_MO_COI, giet: hong, dangChay: () => null, cho: 1 })).length, 2);
+});

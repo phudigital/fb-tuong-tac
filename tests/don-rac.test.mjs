@@ -14,7 +14,7 @@ const truoc = (ngay) => new Date(NOW - ngay * 86400_000);
 const iso = (ngay) => truoc(ngay).toISOString();
 
 test('GIU: số ngày / byte giữ đúng thiết kế', () => {
-  assert.deepEqual(GIU, { nhatKyNgay: 30, soGhiNgay: 60, tamNgay: 14, loiNgay: 7, logByte: 1_048_576 });
+  assert.deepEqual(GIU, { nhatKyNgay: 30, soGhiNgay: 60, tamNgay: 14, loiNgay: 7, logByte: 1_048_576, tamDoGio: 1, tamHeThongGio: 24 });
 });
 
 test('locNhatKy: bỏ dòng cũ hơn mốc, dòng tiếp nối (không có thời gian) theo dòng trước nó', () => {
@@ -192,4 +192,42 @@ test('donKhiOThap: mọi Trang đang mở Chrome → chưa dọn được, khôn
   assert.equal(donKhiOThap({ now: NOW, data: m.data, home: m.home, oTrong: () => 3 * GB, dangMo: () => true }), null);
   assert.equal(fs.existsSync(path.join(m.ngoai, 'f_1')), true);
   assert.equal(donKhiOThap({ now: new Date(NOW.getTime() + 60_000), data: m.data, home: m.home, oTrong: () => 3 * GB }).byte, 50 * 2 ** 20);
+});
+
+// ---- Đồ mồ côi: tệp tạm dở dang, thư mục tạm xkfb-* ----
+const { donTamDo, donTamHeThong } = await import('../src/lib/don-rac.mjs');
+const gioTruoc = (gio) => new Date(NOW - gio * 3600_000);
+
+function taoCu(goc, rel, gio, noiDung = 'x') {
+  const p = path.join(goc, rel);
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, noiDung);
+  fs.utimesSync(p, gioTruoc(gio), gioTruoc(gio));
+  return p;
+}
+
+test('donTamDo: xoá *.tmp / *.tam cũ hơn 1 giờ ở gốc dữ liệu và thư mục con, không vào ho-so', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'xkfb-donrac-tamdo-'));
+  const cu1 = taoCu(d, 'config.json.tmp', 2);
+  const cu2 = taoCu(d, 'nhip/x.tam', 2);
+  const moi = taoCu(d, 'lich-nhip.json.tam', 10 / 60);
+  const hoSo = taoCu(d, 'ho-so/fb-a/x.tmp', 2);
+  const khac = taoCu(d, 'config.json', 2);
+  assert.equal(donTamDo({ data: d, now: NOW }), 2);
+  assert.deepEqual([cu1, cu2, moi, hoSo, khac].map((p) => fs.existsSync(p)), [false, false, true, true, true]);
+  assert.equal(donTamDo({ data: path.join(d, 'khong-co'), now: NOW }), 0);
+});
+
+test('donTamHeThong: xoá mục xkfb-* cũ hơn 24 giờ trong thư mục tạm, không đụng mục khác', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xkfb-donrac-tmp-'));
+  taoCu(tmp, 'xkfb-cu/a.bin', 25, 'x'.repeat(1000));
+  fs.utimesSync(path.join(tmp, 'xkfb-cu'), gioTruoc(25), gioTruoc(25));
+  taoCu(tmp, 'xkfb-cu.zip', 25, 'x'.repeat(500));
+  taoCu(tmp, 'xkfb-moi/a.bin', 1);
+  fs.utimesSync(path.join(tmp, 'xkfb-moi'), gioTruoc(1), gioTruoc(1));
+  taoCu(tmp, 'khac-cu/a.bin', 25);
+  fs.utimesSync(path.join(tmp, 'khac-cu'), gioTruoc(25), gioTruoc(25));
+  assert.deepEqual(donTamHeThong({ tmp, now: NOW }), { n: 2, byte: 1500 });
+  assert.deepEqual(fs.readdirSync(tmp).sort(), ['khac-cu', 'xkfb-moi']);
+  assert.deepEqual(donTamHeThong({ tmp: path.join(tmp, 'khong-co'), now: NOW }), { n: 0, byte: 0 });
 });
