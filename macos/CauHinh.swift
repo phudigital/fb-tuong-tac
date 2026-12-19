@@ -444,6 +444,7 @@ struct CauHinh: Codable, Hashable {
         var maMood = Set<String>()
         for m in mood {
             if m.ma.range(of: "^[a-z0-9-]+$", options: .regularExpression) == nil { ds.append("Mã mood “\(m.ma)” chỉ gồm chữ thường không dấu, số, gạch nối") }
+            if m.ma == "khong" { ds.append("Mã mood “khong” để dành cho lệnh bỏ mood, hãy đặt mã khác") }
             if !maMood.insert(m.ma).inserted { ds.append("Trùng mã mood \(m.ma)") }
             if m.ten.trimmingCharacters(in: .whitespaces).isEmpty { ds.append("Mood \(m.ma) chưa có tên") }
             for x in Mood.tran where !m.thieu.contains("tranNgay.\(x.khoa)") && m.tranNgay[keyPath: x.kp] > x.toiDa {
@@ -583,6 +584,18 @@ extension CauHinh {
     }
 }
 
+/// Nút Lưu của màn Cấu hình: tắt khi chưa sửa gì hoặc khi đang đổi mood nhanh. Tách riêng để chỉ nút này
+/// theo dõi Kho (không dựng lại cả biểu mẫu mỗi lần Kho đổi).
+struct NutLuu: View {
+    @ObservedObject var kho = Kho.chung
+    let daSua: Bool
+    let luu: () -> Void
+    var body: some View {
+        Button("Lưu") { luu() }.keyboardShortcut("s").buttonStyle(.borderedProminent).disabled(!daSua || kho.dangDoiMood)
+            .help(kho.dangDoiMood ? "Đang đổi mood nhanh — chờ một chút rồi bấm Lưu" : "")
+    }
+}
+
 struct ManCauHinh: View {
     @ObservedObject var s = SoanCauHinh.chung
     private var kho: Kho { Kho.chung }
@@ -597,7 +610,7 @@ struct ManCauHinh: View {
                 if let tb = s.thongBao { Text(tb).foregroundStyle(.secondary).font(.callout) }
                 Button("Mở tệp JSON") { MoiTruong.moTep(MoiTruong.tepCauHinh, ung: "TextEdit") }
                 Button("Hoàn tác") { s.ch = s.goc }.disabled(!daSua)
-                Button("Lưu") { luu() }.keyboardShortcut("s").buttonStyle(.borderedProminent).disabled(!daSua)
+                NutLuu(daSua: daSua) { luu() }
             }
             .padding()
             if !s.ch.loi.isEmpty {
@@ -809,9 +822,13 @@ struct ManCauHinh: View {
     }
 
     func luu() {
+        // Đổi mood nhanh đang ghi qua dòng lệnh: Lưu lúc này sẽ đưa mood cũ của biểu mẫu về. Kiểm cả sau hộp hỏi.
+        let choDoiMood = "Đang đổi mood nhanh — chờ một chút rồi bấm Lưu lại"
+        if kho.dangDoiMood { s.thongBao = choDoiMood; return }
         if !s.ch.loi.isEmpty {
             guard kho.hoi("Cấu hình còn lỗi", s.ch.loi.joined(separator: "\n") + "\n\nVẫn lưu?", "Vẫn lưu") else { return }
         }
+        if kho.dangDoiMood { s.thongBao = choDoiMood; return }
         do {
             try s.ch.ghi()
             s.goc = s.ch

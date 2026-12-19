@@ -69,11 +69,12 @@ struct ManMood: View {
         return ds.first?.ma
     }
 
-    /// Mục trong `ch.mood` không dùng được: mã sai dạng, hoặc trùng mã với mục trước (dsMood bỏ qua) — chặn Lưu.
+    /// Mục trong `ch.mood` không dùng được: mã sai dạng, mã "khong", hoặc trùng mã với mục trước (dsMood bỏ qua) — chặn Lưu.
     var mucLoi: [(i: Int, ma: String, lyDo: String)] {
         var thay = Set<String>(), ra: [(i: Int, ma: String, lyDo: String)] = []
         for (i, m) in s.ch.mood.enumerated() {
             if !thay.insert(m.ma).inserted { ra.append((i, m.ma, "trùng mã với mục trước — bị bỏ qua")) }
+            else if m.ma == "khong" { ra.append((i, m.ma, "mã “khong” để dành cho lệnh bỏ mood — bị bỏ qua")) }
             else if !Mood.maHopLe(m.ma) { ra.append((i, m.ma, "mã sai dạng")) }
         }
         return ra

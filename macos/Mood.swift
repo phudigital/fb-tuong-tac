@@ -151,42 +151,42 @@ extension TrangCH {
 
 extension CauHinh {
     /// Mọi mood: có sẵn trước (mục trùng mã trong `mood` thắng), rồi tới tự tạo. Trùng mã trong `mood` thì lấy mục đầu.
+    /// Mục mã "khong" (để dành cho lệnh bỏ mood) bị bỏ qua như bộ máy: không liệt kê, không tìm thấy.
     var dsMood: [MoodCH] {
         var ra = Mood.san.map { m in mood.first { $0.ma == m.ma } ?? m }
-        for m in mood where !ra.contains(where: { $0.ma == m.ma }) { ra.append(m) }
+        for m in mood where m.ma != "khong" && !ra.contains(where: { $0.ma == m.ma }) { ra.append(m) }
         return ra
     }
-    func timMood(_ ma: String) -> MoodCH? { mood.first { $0.ma == ma } ?? Mood.san.first { $0.ma == ma } }
+    func timMood(_ ma: String) -> MoodCH? {
+        guard ma != "khong" else { return nil }
+        return mood.first { $0.ma == ma } ?? Mood.san.first { $0.ma == ma }
+    }
     func laSan(_ ma: String) -> Bool { Mood.san.contains { $0.ma == ma } }
 
     /// Như apMood của bộ máy: mỗi Trang có mood tìm thấy, ô mood quản không chỉnh riêng lấy số của mood
-    /// (trần ngày chặn 40 / 100 / 30; ô mood không đặt thì giữ số của Trang). Sau đó dọn `chinhRieng`:
-    /// bỏ đường dẫn không trỏ ô mood quản của nguồn đang có, hoặc nay đã bằng số của mood.
+    /// (trần ngày chặn 40 / 100 / 30; ô mood không đặt thì giữ số của Trang). Mọi Trang có mã mood (kể cả mood
+    /// không còn) được dọn `chinhRieng` như bộ máy đếm: chỉ bỏ đường dẫn không trỏ ô mood quản của nguồn đang có.
+    /// Ô chỉnh riêng nay bằng số của mood vẫn giữ (bộ máy giữ, nên đổi sang mood khác thì Trang không mất số riêng).
+    /// Ô hết là chỉnh riêng chỉ khi người dùng sửa về đúng số mood (`oMoodQuan`) hoặc "Lưu thành mood mới" (`luuThanhMood`).
     mutating func apMood() {
         for i in trang.indices {
-            guard !trang[i].mood.isEmpty, let m = timMood(trang[i].mood) else { continue }
+            guard !trang[i].mood.isEmpty else { continue }
             var t = trang[i]
-            let rieng = Set(t.chinhRieng)
-            var coThe = Set<String>(), bang = Set<String>(), khac = Set<String>()
-            func xet(_ p: String, _ cua: Int, _ cuaMood: Int?) {
-                coThe.insert(p)
-                guard let v = cuaMood else { return }
-                if cua == v { bang.insert(p) } else { khac.insert(p) }
-            }
-            for (j, x) in Mood.tran.enumerated() {
-                let p = "tranNgay.\(x.khoa)", v = m.soTran(j)
-                if !rieng.contains(p), let v = v { t.tranNgay[keyPath: x.kp] = v }
-                xet(p, t.tranNgay[keyPath: x.kp], v)
-            }
-            for k in t.nguon.indices {
-                let n = t.nguon[k]
-                for o in Mood.o(n.loai) {
-                    let p = t.duongDan(n, o), v = m.soNguon(n.loai, o)
-                    if !rieng.contains(p), let v = v { t.nguon[k][keyPath: o.kp] = v }
-                    xet(p, t.nguon[k][keyPath: o.kp], v)
+            var coThe = Set(Mood.tran.map { "tranNgay.\($0.khoa)" })
+            for n in t.nguon { for o in Mood.o(n.loai) { coThe.insert(t.duongDan(n, o)) } }
+            let rieng = Set(t.chinhRieng.filter { coThe.contains($0) })
+            if let m = timMood(t.mood) {
+                for (j, x) in Mood.tran.enumerated() {
+                    if !rieng.contains("tranNgay.\(x.khoa)"), let v = m.soTran(j) { t.tranNgay[keyPath: x.kp] = v }
+                }
+                for k in t.nguon.indices {
+                    let n = t.nguon[k]
+                    for o in Mood.o(n.loai) {
+                        if !rieng.contains(t.duongDan(n, o)), let v = m.soNguon(n.loai, o) { t.nguon[k][keyPath: o.kp] = v }
+                    }
                 }
             }
-            t.chinhRieng = rieng.filter { coThe.contains($0) && !(bang.contains($0) && !khac.contains($0)) }.sorted()
+            t.chinhRieng = rieng.sorted()
             trang[i] = t
         }
     }

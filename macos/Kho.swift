@@ -596,7 +596,9 @@ final class Kho: ObservableObject {
         let giu: [Giu]
     }
 
-    private var dangDoiMood = false
+    /// Đang đổi mood nhanh (từ lúc xem trước tới khi dòng lệnh ghi xong). Chỉ đổi trên luồng chính.
+    /// Màn Cấu hình đọc cờ này để không Lưu chen vào, kẻo ghi đè mood vừa đổi bằng mood cũ của biểu mẫu.
+    @Published private(set) var dangDoiMood = false
 
     /// Dòng lỗi của bộ máy ("Error: …"); không có thì đuôi đầu ra.
     static func loiMay(_ ra: String) -> String {
