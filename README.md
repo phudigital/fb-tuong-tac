@@ -122,6 +122,36 @@ Mỗi Trang có danh sách **nguồn** (Cấu hình → Trang → Nguồn), mỗ
   `TRANG_CHUA_VAO_NHOM`, không gõ chữ nào.
 - Cấu hình cũ (không có `nguon`) chạy y như 0.2.
 
+## Mood
+
+**Mood** là một bộ con số hạn mức đặt sẵn tên (trần ngày của Trang, số bình luận / cảm xúc / ghé mỗi lượt và mỗi ngày của từng
+nguồn, điểm chọn bài). Gắn mood cho Trang là Trang chạy theo bộ số đó; sửa mood một lần thì mọi Trang đang dùng mood ấy đổi theo.
+
+| Mood | Dùng khi | Trần ngày: bình luận / cảm xúc / ghé |
+|---|---|---|
+| `khoi-dong` Khởi động | Trang mới, hoặc vừa bị cảnh báo | 8 / 20 / 5 |
+| `deu-dan` Đều đặn | Thường ngày | 20 / 40 / 10 |
+| `tang-toc` Tăng tốc | Đẩy theo dõi | 40 / 60 / 15 |
+| `nghi` Nghỉ | Giữ Trang "còn sống", không bình luận, không ghé | 0 / 10 / 0 |
+
+- **Gắn kèm, vẫn chỉnh riêng được:** sửa tay một ô của Trang (vd. một hạn mức của một nguồn) thì ô đó được đánh dấu
+  "chỉnh riêng" và giữ số của bạn; các ô còn lại theo mood.
+- **Bỏ mood thì giữ nguyên số đang chạy:** Trang không nhảy về số cũ trước khi có mood. Mood bị xoá hoặc gõ sai mã thì Trang
+  cũng chạy tiếp bằng số đang thấy.
+- Đổi mood giữa ngày: hạn mới có hiệu lực từ lượt kế tiếp; số đã làm hôm nay giữ nguyên.
+- Trong app: sửa mood ở **Cấu hình → Mood**; mỗi Trang có mục mood ở đầu biểu mẫu; đổi nhanh ở thanh menu
+  (**Mood** dưới từng Trang, **Mood cho mọi Trang**) và ở **Tổng quan**.
+- Dòng lệnh (`khong` = không dùng mood, `--xem` = chỉ xem thay đổi, không ghi):
+
+```bash
+node src/dieu-khien.mjs mood                              # liệt kê mood và mood hiện tại của từng Trang
+node src/dieu-khien.mjs mood <mã Trang> <mã mood | khong> [--xem]
+node src/dieu-khien.mjs mood --tat-ca <mã mood | khong> [--xem]
+```
+
+- Trong `config.json`, mood là khoá bình thường: `"mood": "deu-dan"` trong Trang, danh sách mood tự thêm / sửa ở khoá `mood`
+  cấp trên cùng, và `chinhRieng` (cũng trong Trang) liệt kê các ô chỉnh riêng. Bốn mood có sẵn nằm ở `src/mood-san.json`.
+
 ## MCP — cho Claude, Codex, Antigravity
 
 `src/mcp.mjs` là máy chủ MCP (stdio). Trong app: **Cấu hình → Chung → MCP** có nút chép sẵn lệnh / đoạn cấu hình đúng đường dẫn
@@ -190,6 +220,7 @@ XKFB_DATA=./data node src/chay-nhip.mjs --den 22:00 --moi-gio 5-10 --moi-dot 20 
 XKFB_DATA=./data node src/chay-binh-luan.mjs --trang fb-a,fb-b --nhom https://www.facebook.com/groups/<id> --nhom … --moi-gio 3-5 --den 22:00
 #   ghé 5–10 người/giờ đến 22:00; cứ 20 người nghỉ 30 phút, mỗi lần nghỉ sau dài hơn 15 phút (thêm --nhom <url> để ghé người trong nhóm)
 node src/dieu-khien.mjs trang-thai | tam-dung <ma> 24 | bo-tam-dung <ma> | bat <ma> | tat <ma> | thu-ai | kiem-dang-nhap [ma] | don-rac
+node src/dieu-khien.mjs mood | mood <ma> <mood|khong> [--xem] | mood --tat-ca <mood|khong> [--xem]
 bash macos/dong-goi.sh        # đóng gói → dist/Xay-Kenh-Facebook-<phiên bản>.zip
 bash macos/cai-dat.sh         # đóng gói + cài vào ~/Applications (chờ lượt đang chạy xong)
 bash macos/go-cai-dat.sh      # gỡ app + dịch vụ (dữ liệu giữ nguyên)

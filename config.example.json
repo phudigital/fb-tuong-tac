@@ -9,12 +9,14 @@
   "headless": true,
   "soGheNgoai": null,
   "mcp": { "choPhepLamThat": false, "moiNgay": { "binhLuan": 5, "camXuc": 15, "ghe": 3 } },
+  "mood": [],
   "trang": [
     {
       "ma": "fb-sooi",
       "ten": "Số Ơi",
       "url": "https://www.facebook.com/<link-fanpage>",
       "bat": true,
+      "mood": "deu-dan",
       "gioiThieu": "Fanpage Số Ơi (sooi.digital): chia sẻ mẹo công nghệ, số hoá, AI dễ hiểu cho người kinh doanh nhỏ và người đi làm.",
       "giongVan": "Thân thiện, gần gũi, hơi dí dỏm, xưng 'Số Ơi' hoặc 'mình'. Không khoe dịch vụ, không chào hàng.",
       "chuDeUuTien": ["công nghệ", "AI", "kinh doanh nhỏ", "marketing", "đời sống văn phòng", "mẹo hay"],
