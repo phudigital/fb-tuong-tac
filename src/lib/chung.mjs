@@ -4,6 +4,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { apMood } from './mood.mjs';
 
 export const GOC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 // Thư mục dữ liệu (cấu hình, hồ sơ Chrome, sổ ghi, nhật ký). App macOS truyền XKFB_DATA =
@@ -16,6 +17,8 @@ export function docCauHinh() {
   const p = path.join(DATA, 'config.json');
   if (!fs.existsSync(p)) throw new Error(`Thiếu ${p} — chép config.example.json sang data/config.json rồi điền khoá AI`);
   const cfg = JSON.parse(fs.readFileSync(p, 'utf-8'));
+  // Mood: ghi đè con số của từng Trang theo mood (chỉ trong bộ nhớ, ghiCauHinh vẫn đọc tệp thô).
+  apMood(cfg);
   // Module chung "Kêu gọi tương tác chéo": mỗi Trang mang theo khối này (khoá Symbol, không lọt vào JSON) để dsNguon thêm nguồn ảo.
   if (cfg.keuGoiCheo && Array.isArray(cfg.trang)) for (const t of cfg.trang) t[Symbol.for('xkfb.keuGoiCheo')] = cfg.keuGoiCheo;
   return cfg;
