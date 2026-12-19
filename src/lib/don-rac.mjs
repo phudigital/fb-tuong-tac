@@ -1,12 +1,15 @@
-// Dọn rác phần mềm sinh ra trong thư mục dữ liệu: cắt nhật ký / sổ ghi theo ngày, xoá tệp tạm cũ, cắt log dịch vụ.
-// Không đụng: config.json, ho-so/ (cache Chrome có cơ chế riêng), tam-dung.json, lich-da-chay.json, dang-nhap.json,
-// firefox-tu-lay.json, khoá đang chạy, hàng đợi sổ ghé, thư mục tạm của Playwright trong $TMPDIR.
+// Dọn rác phần mềm sinh ra: cắt nhật ký / sổ ghi theo ngày, xoá tệp tạm cũ và tệp ghi dở, cắt log dịch vụ,
+// cache web Chrome vượt ngân sách (kể cả phần Chrome để ở ~/Library/Caches), mục xkfb-* cũ trong thư mục tạm hệ thống.
+// Ổ thấp thì xoá sạch cache web (donKhiOThap). Chrome mất cha: rac-chrome.mjs.
+// Không đụng: config.json, đăng nhập trong ho-so/ (chỉ xoá đúng thư mục cache), hồ sơ của Trang đã gỡ (chỉ báo),
+// bất cứ gì của hồ sơ đang mở Chrome, tam-dung.json, lich-da-chay.json, dang-nhap.json, firefox-tu-lay.json,
+// khoá đang chạy, hàng đợi sổ ghé, rác không phải của phần mềm này.
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA, ghi } from './chung.mjs';
+import { DATA, ghi, docCauHinh, baoZalo } from './chung.mjs';
 import { khongGheLai } from './nguon.mjs';
 import os from 'node:os';
-import { donCacheWeb, dungLuong } from './rac-chrome.mjs';
+import { donCacheWeb, dungLuong, kichThuocCacheWeb, hoSoMoCoi, donChromeMoCoi } from './rac-chrome.mjs';
 
 // tamDoGio: tệp ghi dở (*.tmp, *.tam) của một lần ghi-rồi-đổi-tên bị ngắt; tamHeThongGio: mục xkfb-* trong thư mục tạm hệ thống.
 export const GIU = { nhatKyNgay: 30, soGhiNgay: 60, tamNgay: 14, loiNgay: 7, logByte: 1_048_576, tamDoGio: 1, tamHeThongGio: 24 };
@@ -141,10 +144,24 @@ const dsTep = (dir) => {
 };
 const kb = (n) => `${Math.round(n / 1024)} KB`;
 
-/** Dọn một lần. Trả { truoc, sau, chiTiet } (byte, không tính ho-so/). */
-export function donRac({ now = new Date(), data = DATA } = {}) {
+/** Byte các mục xkfb-* trong thư mục tạm hệ thống. */
+function kichThuocTamHeThong(tmp) {
+  try {
+    return fs.readdirSync(tmp).filter((t) => t.startsWith('xkfb-')).reduce((s, t) => s + dungLuong(path.join(tmp, t)), 0);
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Dọn một lần. Trả { truoc, sau, chiTiet, tomTat, canhBao }.
+ *  - truoc / sau: byte của thư mục dữ liệu (không tính ho-so/) + cache web Chrome + mục xkfb-* trong thư mục tạm.
+ *  - tomTat: ba dòng "loại: trước → sau"; canhBao: thứ cần người quyết (hồ sơ của Trang đã gỡ).
+ */
+export function donRac({ now = new Date(), data = DATA, home = os.homedir(), tmp = os.tmpdir(), dangMo } = {}) {
   const BO_QUA = new Set(['ho-so']);
-  const truoc = kichThuoc(data, BO_QUA);
+  const doLuong = () => [kichThuoc(data, BO_QUA), kichThuocCacheWeb({ data, home }), kichThuocTamHeThong(tmp)];
+  const dauKy = doLuong();
   const chiTiet = [];
   const moc = (ngay) => new Date(now - ngay * NGAY);
 
@@ -182,7 +199,20 @@ export function donRac({ now = new Date(), data = DATA } = {}) {
       if (n > 0) chiTiet.push(`${rel}: bớt ${kb(n)}`);
     }
   }
-  return { truoc, sau: kichThuoc(data, BO_QUA), chiTiet };
+
+  const nTamDo = donTamDo({ data, now });
+  if (nTamDo) chiTiet.push(`xoá ${nTamDo} tệp ghi dở (*.tmp, *.tam)`);
+  const dsMa = dsMaCauHinh(data);
+  chiTiet.push(...donCacheWeb({ data, home, dsMa, dangMo }).chiTiet);
+  const tam = donTamHeThong({ tmp, now });
+  if (tam.n) chiTiet.push(`thư mục tạm hệ thống: xoá ${tam.n} mục xkfb-* cũ`);
+
+  const cuoiKy = doLuong();
+  const mb = (n) => (n / 1048576).toFixed(1);
+  const tomTat = ['Nhật ký và tệp tạm', 'Cache Chrome', 'Thư mục tạm hệ thống'].map((ten, i) => `${ten}: ${mb(dauKy[i])} MB → ${mb(cuoiKy[i])} MB`);
+  const canhBao = hoSoMoCoi({ data, dsMa }).map((x) => `Hồ sơ của Trang đã gỡ: ${x.ma} (${Math.round(x.byte / 1048576)} MB) — xoá tay nếu không dùng nữa`);
+  const tong = (ds) => ds.reduce((a, b) => a + b, 0);
+  return { truoc: tong(dauKy), sau: tong(cuoiKy), chiTiet, tomTat, canhBao };
 }
 
 const TEP_TAM_DO = /\.(tmp|tam)$/;
@@ -278,24 +308,58 @@ export function donKhiOThap({ now = new Date(), data = DATA, home, oTrong: doO =
     sau = doO(data);
   } catch {}
   const gb = (n) => (n / 2 ** 30).toFixed(1);
-  ghi(`[don-rac] ổ thấp: còn ${gb(truoc)} GB → xoá ${Math.round(kq.byte / 1048576)} MB cache Chrome → còn ${gb(sau)} GB`);
+  if (kq.byte) ghi(`[don-rac] ổ thấp: còn ${gb(truoc)} GB → xoá ${Math.round(kq.byte / 1048576)} MB cache Chrome → còn ${gb(sau)} GB`);
   return { truoc, sau, byte: kq.byte, canBao: sau < O_DIA.baoByte };
 }
 
 /** Ghi một dòng [don-rac] tóm tắt kết quả vào nhật ký. */
 export function ghiKetQua(kq, nguon = 'tự động') {
   const mb = (n) => (n / 1048576).toFixed(1);
-  ghi(`[don-rac] ${nguon}: ${mb(kq.truoc)} MB → ${mb(kq.sau)} MB${kq.chiTiet.length ? ` (${kq.chiTiet.join('; ')})` : ' (không có gì để dọn)'}`);
+  const canhBao = kq.canhBao?.length ? ` | ${kq.canhBao.join('; ')}` : '';
+  ghi(`[don-rac] ${nguon}: ${mb(kq.truoc)} MB → ${mb(kq.sau)} MB${kq.chiTiet.length ? ` (${kq.chiTiet.join('; ')})` : ' (không có gì để dọn)'}${canhBao}`);
 }
 
 /** Dọn tự động, tối đa mỗi 24 giờ một lần (dịch vụ lịch gọi mỗi vòng). Trả kết quả hoặc null nếu chưa tới hạn. */
-export function donRacMoiNgay({ now = new Date() } = {}) {
+export function donRacMoiNgay({ now = new Date(), ...noi } = {}) {
   try {
     const luc = Date.parse(docDau(DATA).luc);
     if (now - luc >= 0 && now - luc < NGAY) return null;
   } catch {}
   ghiDau(DATA, { luc: now.toISOString() });
-  const kq = donRac({ now });
+  const kq = donRac({ now, ...noi });
   ghiKetQua(kq);
   return kq;
+}
+
+const NHO = { lucChrome: NaN }; // lần gần nhất kiểm Chrome mồ côi (trong bộ nhớ của dịch vụ lịch)
+const CHROME_MO_COI_PHUT = 10;
+
+/**
+ * Việc dọn của một vòng lịch: dọn hằng ngày, dọn khi ổ thấp (vẫn dưới O_DIA.baoByte thì báo Zalo), mỗi 10 phút dừng Chrome mồ côi.
+ * Từng phần tự nuốt lỗi — không bao giờ ném ra vòng lịch.
+ */
+export async function donDep({ now = new Date(), docCfg = docCauHinh, moiNgay = donRacMoiNgay, oThap = donKhiOThap, chrome = donChromeMoCoi, bao = baoZalo, nho = NHO } = {}) {
+  const thu = async (ten, viec) => {
+    try {
+      await viec();
+    } catch (e) {
+      ghi(`[don-rac] lỗi ${ten}: ${e.message}`);
+    }
+  };
+  await thu('dọn hằng ngày', () => moiNgay({ now }));
+  await thu('dọn khi ổ thấp', async () => {
+    const kq = oThap({ now });
+    if (!kq?.canBao) return;
+    let cfg;
+    try {
+      cfg = docCfg();
+    } catch {}
+    await bao(cfg, `Ổ đĩa chỉ còn ${(kq.sau / 2 ** 30).toFixed(1)} GB sau khi đã dọn cache của Xây Kênh Facebook — cần dọn máy.`, { muc: 'warn', khoa: 'xkfb-o-day' });
+  });
+  await thu('dừng Chrome mồ côi', async () => {
+    const cach = now - nho.lucChrome;
+    if (cach >= 0 && cach < CHROME_MO_COI_PHUT * 60_000) return;
+    nho.lucChrome = +now;
+    for (const x of await chrome()) ghi(`[don-rac] dừng Chrome mồ côi ${x.ma} (pid ${x.pid})`);
+  });
 }

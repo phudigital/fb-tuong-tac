@@ -63,9 +63,26 @@ Dịch vụ nền tự dọn mỗi ngày một lần (hoặc **Nhật ký → �
 | `thu/`, `viec/`, tệp theo ngày trong `nhip/` | 14 ngày |
 | `loi/` (dấu vết lỗi: ảnh + thông tin trang) | 7 ngày |
 | `*-out.log`, `*-err.log` (log dịch vụ) | 1 MB cuối |
+| `*.tmp`, `*.tam` (tệp ghi dở của lần ghi bị ngắt) | 1 giờ |
+| Cache web của Chrome (`Cache`, `Code Cache`) mỗi Trang | xoá khi một thư mục vượt 300 MB |
+| Cache của Trang đã gỡ khỏi cấu hình | xoá |
+| Mục `xkfb-*` trong thư mục tạm hệ thống (`$TMPDIR`) | 24 giờ |
 
-Không đụng cấu hình, hồ sơ đăng nhập (`ho-so/`), tạm dừng, lịch đã chạy, trạng thái đăng nhập, khoá đang chạy.
-Mỗi lần dọn ghi một dòng `[don-rac]` vào nhật ký (dung lượng trước → sau).
+**Cache Chrome nằm ở đâu:** hồ sơ đăng nhập ở `~/Library/Application Support/Xay Kenh Facebook/ho-so/<mã>/`, nhưng Chrome
+để cache web ở `~/Library/Caches/Xay Kenh Facebook/ho-so/<mã>/`. Bot mở Chrome với trần cache 150 MB
+(`--disk-cache-size`), nên mỗi Trang giữ tối đa khoảng 150 MB ở đó — **cố ý giữ** để lượt sau tải trang nhanh và nhẹ mạng.
+
+**Ổ thấp:** dịch vụ nền đo ổ trống mỗi vòng. Dưới 5 GB → xoá sạch cache web của mọi Trang (tối đa mỗi giờ một lần);
+dọn xong vẫn dưới 2 GB → báo Zalo.
+
+**Chrome mồ côi:** lượt chạy chết đột ngột có thể bỏ lại Chrome vẫn ăn RAM và giữ khoá hồ sơ. Mỗi 10 phút dịch vụ nền tìm
+Chrome đang mở đúng hồ sơ của bot mà tiến trình cha đã chết và Trang không có lượt nào đang chạy, dừng theo đúng PID
+(SIGTERM, 5 giây sau còn sống thì SIGKILL). Chrome của bạn và của công cụ khác không bao giờ bị đụng tới.
+
+Không đụng cấu hình, đăng nhập (mọi thứ trong `ho-so/` ngoài thư mục cache), tạm dừng, lịch đã chạy, trạng thái đăng
+nhập, khoá đang chạy; Trang đang mở Chrome thì để yên tới lần sau. Hồ sơ đăng nhập của Trang đã gỡ khỏi cấu hình chỉ
+được **báo** (kèm dung lượng), không tự xoá.
+Mỗi lần dọn ghi một dòng `[don-rac]` vào nhật ký (dung lượng trước → sau, gồm cả cache Chrome và thư mục tạm).
 
 ## Lấy đăng nhập từ Firefox
 

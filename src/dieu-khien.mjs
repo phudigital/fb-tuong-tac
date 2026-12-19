@@ -5,7 +5,7 @@
 //   node src/dieu-khien.mjs bat <ma> | tat <ma>   bật / tắt Trang trong lịch (ghi vào data/config.json)
 //   node src/dieu-khien.mjs thu-ai                gọi thử AI bằng khoá trong cấu hình
 //   node src/dieu-khien.mjs kiem-dang-nhap [ma]   kiểm đăng nhập (Chrome ẩn, chỉ đọc), in JSON [{ma,ten,kq,chiTiet}]
-//   node src/dieu-khien.mjs don-rac               dọn nhật ký / tệp tạm cũ ngay, in JSON {truoc,sau,chiTiet}
+//   node src/dieu-khien.mjs don-rac               dọn rác ngay (nhật ký, tệp tạm, cache Chrome vượt ngân sách, Chrome mồ côi), in JSON {truoc,sau,chiTiet,tomTat,canhBao}
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -16,6 +16,7 @@ import { goiAI } from './lib/cham-bai.mjs';
 import { dsNguon, tranNgay } from './lib/nguon.mjs';
 import { docDangNhap, tinhDangNhap, kiemDangNhap } from './lib/dang-nhap-tt.mjs';
 import { donRac, ghiKetQua } from './lib/don-rac.mjs';
+import { donChromeMoCoi } from './lib/rac-chrome.mjs';
 import { cauHinhNhip, nhipTrangThai, docNhip, luotKe } from './lib/lich-nhip.mjs';
 
 function mocKeTiep(lich, bay = phutVN()) {
@@ -180,7 +181,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       break;
     }
     case 'don-rac': {
+      // Dừng Chrome mồ côi trước: nó còn giữ khoá hồ sơ thì cache của Trang đó không dọn được.
+      const moCoi = await donChromeMoCoi();
       const kq = donRac();
+      kq.chiTiet.unshift(...moCoi.map((x) => `dừng Chrome mồ côi ${x.ma} (pid ${x.pid})`));
       ghiKetQua(kq, 'dọn tay');
       console.log(JSON.stringify(kq));
       break;

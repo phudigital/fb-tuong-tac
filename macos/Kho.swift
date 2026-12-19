@@ -533,14 +533,14 @@ final class Kho: ObservableObject {
         }
     }
 
-    /// Dọn nhật ký / tệp tạm cũ ngay (giữ cấu hình, hồ sơ đăng nhập, trạng thái).
+    /// Dọn rác ngay: nhật ký / tệp tạm cũ, cache Chrome vượt ngân sách, Chrome mồ côi (giữ cấu hình, đăng nhập, trạng thái).
     func donRacNgay() {
         guard hoi("Dọn rác ngay?",
-                  "Cắt nhật ký cũ hơn 30 ngày, sổ ghi cũ hơn 60 ngày; xoá tệp chạy thử / việc cũ hơn 14 ngày, dấu vết lỗi cũ hơn 7 ngày; cắt log dịch vụ còn 1 MB cuối.\nKhông đụng cấu hình, hồ sơ đăng nhập, tạm dừng. Dịch vụ nền vẫn tự dọn mỗi ngày.",
+                  "Cắt nhật ký cũ hơn 30 ngày, sổ ghi cũ hơn 60 ngày; xoá tệp chạy thử / việc cũ hơn 14 ngày, dấu vết lỗi cũ hơn 7 ngày; cắt log dịch vụ còn 1 MB cuối.\nXoá cache Chrome vượt 300 MB mỗi Trang, tệp tạm dở dang, thư mục tạm cũ của phần mềm; dừng Chrome mồ côi. Trang đang chạy thì để yên.\nKhông đụng cấu hình, đăng nhập, tạm dừng. Dịch vụ nền vẫn tự dọn mỗi ngày.",
                   "Dọn ngay") else { return }
         DispatchQueue.global().async {
             let (ma0, ra) = MoiTruong.chayMay(["src/dieu-khien.mjs", "don-rac"])
-            struct KQ: Decodable { let truoc: Double; let sau: Double; let chiTiet: [String] }
+            struct KQ: Decodable { let truoc: Double; let sau: Double; let chiTiet: [String]; let tomTat: [String]?; let canhBao: [String]? }
             let dong = ra.split(separator: "\n").last { $0.hasPrefix("{") }
             let kq = dong.flatMap { try? JSONDecoder().decode(KQ.self, from: Data($0.utf8)) }
             DispatchQueue.main.async {
@@ -550,7 +550,7 @@ final class Kho: ObservableObject {
                 }
                 let mb = { (n: Double) in String(format: "%.1f MB", n / 1_048_576) }
                 self.bao("Đã dọn rác: \(mb(kq.truoc)) → \(mb(kq.sau))",
-                         kq.chiTiet.isEmpty ? "Không có gì cũ để dọn." : kq.chiTiet.joined(separator: "\n"))
+                         ((kq.tomTat ?? []) + (kq.chiTiet.isEmpty ? ["Không có gì cũ để dọn."] : kq.chiTiet) + (kq.canhBao ?? [])).joined(separator: "\n"))
                 self.docNhatKy(epBuoc: true)
                 self.docSoGhi(epBuoc: true)
             }

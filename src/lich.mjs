@@ -6,7 +6,7 @@ import { mocDenHan, docDaChay, ghiDaChay } from './lib/lich-moc.mjs';
 import { cauHinhNhip, chonViec, sauLuot, docNhip, ghiNhip } from './lib/lich-nhip.mjs';
 import { docSo } from './lib/so-ghi.mjs';
 import { chayNguon } from './lib/phien.mjs';
-import { donRacMoiNgay } from './lib/don-rac.mjs';
+import { donDep } from './lib/don-rac.mjs';
 
 const daChay = docDaChay(); // "<ngày>|<mã>|<nguồn>|<HH:MM>" — giữ qua lần khởi động lại
 const lech = new Map(); // lệch phút ngẫu nhiên cố định cho từng mốc trong ngày
@@ -17,7 +17,7 @@ let stNhip = null;
 ghi('[lich] bắt đầu');
 while (true) {
   try {
-    donRacMoiNgay(); // tối đa mỗi 24 giờ một lần
+    await donDep(); // dọn hằng ngày (24 giờ một lần), dọn cache khi ổ thấp, dừng Chrome mồ côi (10 phút một lần)
   } catch (e) {
     ghi(`[don-rac] lỗi: ${e.message}`);
   }

@@ -9,6 +9,8 @@ const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'xkfb-donrac-'));
 process.env.XKFB_DATA = DATA;
 const { locNhatKy, locSoGhi, catDuoi, catTep, donRac, donRacMoiNgay, GIU } = await import('../src/lib/don-rac.mjs');
 
+// HOME và thư mục tạm giả: các test dọn trong thư mục dữ liệu chung không được đụng ~/Library/Caches hay $TMPDIR thật.
+const GIA = { home: fs.mkdtempSync(path.join(os.tmpdir(), 'xkfb-donrac-home-')), tmp: fs.mkdtempSync(path.join(os.tmpdir(), 'xkfb-donrac-tmpgia-')) };
 const NOW = new Date('2026-12-18T10:00:00Z');
 const truoc = (ngay) => new Date(NOW - ngay * 86400_000);
 const iso = (ngay) => truoc(ngay).toISOString();
@@ -73,7 +75,7 @@ test('donRac: áp hạn giữ, không đụng cấu hình / hồ sơ / tạm d�
   tao('nhip/nhip-out.log', 'a'.repeat(100) + '\n' + 'b\n'.repeat(1_100_000));
   tao('lich-out.log', 'ngắn\n');
 
-  const kq = donRac({ now: NOW });
+  const kq = donRac({ now: NOW, ...GIA });
   const co = (rel) => fs.existsSync(path.join(DATA, rel));
   for (const rel of ['config.json', 'tam-dung.json', 'ho-so/fb-a/Default/Cookies', 'dang-nhap.json', 'thu/moi.json', 'loi/moi.jpg', 'nhip/2026-12-17.json', 'lich-out.log']) assert.ok(co(rel), `giữ ${rel}`);
   for (const rel of ['thu/cu.json', 'viec/cu.json', 'loi/cu.jpg', 'nhip/2026-11-01.json', 'nhip/2026-11-01-binh-luan.json']) assert.ok(!co(rel), `xoá ${rel}`);
@@ -86,16 +88,16 @@ test('donRac: áp hạn giữ, không đụng cấu hình / hồ sơ / tạm d�
 
 test('donRacMoiNgay: chạy một lần mỗi 24 giờ, ghi dòng [don-rac] vào nhật ký', () => {
   fs.rmSync(path.join(DATA, '.don-rac.json'), { force: true });
-  assert.ok(donRacMoiNgay({ now: NOW }));
-  assert.equal(donRacMoiNgay({ now: new Date(+NOW + 3600_000) }), null);
-  assert.ok(donRacMoiNgay({ now: new Date(+NOW + 25 * 3600_000) }));
+  assert.ok(donRacMoiNgay({ now: NOW, ...GIA }));
+  assert.equal(donRacMoiNgay({ now: new Date(+NOW + 3600_000), ...GIA }), null);
+  assert.ok(donRacMoiNgay({ now: new Date(+NOW + 25 * 3600_000), ...GIA }));
   assert.match(fs.readFileSync(path.join(DATA, 'chay.log'), 'utf8'), /\[don-rac\]/);
 });
 
 test('donRac: log dịch vụ cắt tại chỗ — tiến trình đang giữ tệp (launchd) ghi tiếp vẫn vào đúng tệp', () => {
   const f = tao('lich-out.log', 'x'.repeat(50) + '\n' + 'cũ\n'.repeat(600_000));
   const fd = fs.openSync(f, 'a');
-  donRac({ now: NOW });
+  donRac({ now: NOW, ...GIA });
   fs.writeSync(fd, 'dòng sau khi dọn\n');
   fs.closeSync(fd);
   const txt = fs.readFileSync(f, 'utf8');
@@ -107,7 +109,7 @@ test('donRac: sổ ghi giữ đủ cho "không ghé lại" dài nhất trong c�
   tao('config.json', JSON.stringify({ trang: [{ ma: 'fb-a', khongGheLaiTrongNgay: 90 }, { ma: 'fb-b' }] }));
   const giu = JSON.stringify({ ts: iso(80) }), bo = JSON.stringify({ ts: iso(95) });
   tao('so-ghi.jsonl', `${bo}\n${giu}\n`);
-  donRac({ now: NOW });
+  donRac({ now: NOW, ...GIA });
   assert.equal(fs.readFileSync(path.join(DATA, 'so-ghi.jsonl'), 'utf8'), `${giu}\n`);
   tao('config.json', '{"trang":[]}');
 });
@@ -230,4 +232,101 @@ test('donTamHeThong: xoá mục xkfb-* cũ hơn 24 giờ trong thư mục tạm,
   assert.deepEqual(donTamHeThong({ tmp, now: NOW }), { n: 2, byte: 1500 });
   assert.deepEqual(fs.readdirSync(tmp).sort(), ['khac-cu', 'xkfb-moi']);
   assert.deepEqual(donTamHeThong({ tmp: path.join(tmp, 'khong-co'), now: NOW }), { n: 0, byte: 0 });
+});
+
+// ---- donRac gom mọi loại rác, báo cáo theo loại ----
+test('donRac: dọn cả cache Chrome, tệp ghi dở, thư mục tạm hệ thống; báo cáo theo loại; báo hồ sơ của Trang đã gỡ', () => {
+  const m = mayApLuc();
+  fs.truncateSync(path.join(m.ngoai, 'f_1'), 400 * 2 ** 20); // vượt ngân sách 300 MB
+  taoCu(m.data, 'ho-so/fb-cu/Default/Cookies', 2, 'c'.repeat(2 ** 20));
+  const tamDo = taoCu(m.data, 'config.json.tmp', 2);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xkfb-donrac-tmp2-'));
+  taoCu(tmp, 'xkfb-cu/a.bin', 25, 'x'.repeat(2 ** 20));
+  fs.utimesSync(path.join(tmp, 'xkfb-cu'), gioTruoc(25), gioTruoc(25));
+
+  const kq = donRac({ now: NOW, data: m.data, home: m.home, tmp });
+
+  assert.equal(fs.existsSync(m.ngoai), false, 'cache vượt ngân sách bị xoá');
+  assert.equal(fs.existsSync(tamDo), false, 'tệp ghi dở bị xoá');
+  assert.equal(fs.existsSync(path.join(tmp, 'xkfb-cu')), false, 'thư mục tạm cũ bị xoá');
+  assert.equal(fs.readFileSync(path.join(m.data, 'ho-so', 'fb-a', 'Default', 'Cookies'), 'utf8'), 'cookie');
+  assert.equal(fs.existsSync(path.join(m.data, 'ho-so', 'fb-cu', 'Default', 'Cookies')), true, 'hồ sơ của Trang đã gỡ chỉ báo, không xoá');
+  assert.equal(kq.tomTat.length, 3);
+  assert.match(kq.tomTat[0], /^Nhật ký và tệp tạm: \d+[.,]\d MB → \d+[.,]\d MB$/);
+  assert.match(kq.tomTat[1], /^Cache Chrome: 400[.,]0 MB → 0[.,]0 MB$/);
+  assert.match(kq.tomTat[2], /^Thư mục tạm hệ thống: 1[.,]0 MB → 0[.,]0 MB$/);
+  assert.deepEqual(kq.canhBao, ['Hồ sơ của Trang đã gỡ: fb-cu (1 MB) — xoá tay nếu không dùng nữa']);
+  assert.ok(kq.truoc - kq.sau >= 401 * 2 ** 20);
+  assert.match(kq.chiTiet.join('\n'), /cache Chrome fb-a: xoá 400 MB/);
+});
+
+test('donRac: Trang đang mở Chrome → cache của nó còn nguyên', () => {
+  const m = mayApLuc();
+  fs.truncateSync(path.join(m.ngoai, 'f_1'), 400 * 2 ** 20);
+  const kq = donRac({ now: NOW, data: m.data, home: m.home, tmp: path.join(m.home, 'tmp-khong-co'), dangMo: () => true });
+  assert.equal(fs.existsSync(path.join(m.ngoai, 'f_1')), true);
+  assert.match(kq.tomTat[1], /^Cache Chrome: 400[.,]0 MB → 400[.,]0 MB$/);
+  assert.deepEqual(kq.canhBao, []);
+});
+
+test('ghiKetQua: dòng nhật ký có cả cảnh báo', async () => {
+  const { ghiKetQua } = await import('../src/lib/don-rac.mjs');
+  ghiKetQua({ truoc: 3 * 2 ** 20, sau: 2 ** 20, chiTiet: ['a'], tomTat: [], canhBao: ['Hồ sơ của Trang đã gỡ: fb-zz (5 MB) — xoá tay nếu không dùng nữa'] }, 'dọn thử');
+  const dong = fs.readFileSync(path.join(DATA, 'chay.log'), 'utf8').trim().split('\n').at(-1);
+  assert.match(dong, /\[don-rac\] dọn thử: 3\.0 MB → 1\.0 MB \(a\) \| Hồ sơ của Trang đã gỡ: fb-zz/);
+});
+
+test('donKhiOThap: ổ thấp nhưng không còn cache để xoá → không ghi dòng nhật ký (tránh lặp mỗi giờ)', () => {
+  const m = mayApLuc();
+  fs.rmSync(m.ngoai, { recursive: true });
+  const dem = () => (fs.readFileSync(path.join(DATA, 'chay.log'), 'utf8').match(/ổ thấp/g) || []).length;
+  const truoc = dem();
+  const kq = donKhiOThap({ now: NOW, data: m.data, home: m.home, oTrong: () => 3 * GB });
+  assert.deepEqual([kq.byte, kq.canBao], [0, false]);
+  assert.equal(dem(), truoc);
+  m.nap();
+  donKhiOThap({ now: new Date(+NOW + 2 * 3600_000), data: m.data, home: m.home, oTrong: () => 3 * GB });
+  assert.equal(dem(), truoc + 1);
+});
+
+// ---- donDep: việc dọn của một vòng lịch ----
+const { donDep } = await import('../src/lib/don-rac.mjs');
+
+test('donDep: dọn hằng ngày + ổ thấp (báo Zalo khi vẫn dưới 2 GB) + Chrome mồ côi mỗi 10 phút', async () => {
+  const goi = [], zalo = [];
+  const nho = {};
+  const cfg = { ten: 'cfg' };
+  const phan = {
+    docCfg: () => cfg,
+    moiNgay: (o) => goi.push(['moiNgay', +o.now]),
+    oThap: (o) => (goi.push(['oThap', +o.now]), { truoc: GB, sau: 1.26 * GB, byte: 5, canBao: true }),
+    chrome: async () => (goi.push(['chrome']), [{ pid: 77, ma: 'fb-a' }]),
+    bao: async (...a) => zalo.push(a),
+    nho,
+  };
+  await donDep({ now: NOW, ...phan });
+  assert.deepEqual(goi, [['moiNgay', +NOW], ['oThap', +NOW], ['chrome']]);
+  assert.deepEqual(zalo, [[cfg, 'Ổ đĩa chỉ còn 1.3 GB sau khi đã dọn cache của Xây Kênh Facebook — cần dọn máy.', { muc: 'warn', khoa: 'xkfb-o-day' }]]);
+  assert.match(fs.readFileSync(path.join(DATA, 'chay.log'), 'utf8'), /\[don-rac\] dừng Chrome mồ côi fb-a \(pid 77\)/);
+
+  await donDep({ now: new Date(+NOW + 9 * 60_000), ...phan, oThap: () => null });
+  assert.equal(goi.filter((x) => x[0] === 'chrome').length, 1, 'chưa đủ 10 phút thì chưa kiểm lại Chrome');
+  assert.equal(zalo.length, 1, 'ổ đủ chỗ thì không báo');
+  await donDep({ now: new Date(+NOW + 10 * 60_000), ...phan, oThap: () => ({ canBao: false, sau: 3 * GB }) });
+  assert.equal(goi.filter((x) => x[0] === 'chrome').length, 2);
+  assert.equal(zalo.length, 1);
+});
+
+test('donDep: một phần lỗi không ném ra vòng lịch và không chặn phần còn lại; cấu hình hỏng vẫn báo', async () => {
+  const hong = () => {
+    throw new Error('hỏng');
+  };
+  const goi = [];
+  await donDep({ now: NOW, moiNgay: hong, oThap: hong, chrome: async () => (goi.push('chrome'), []), bao: hong, docCfg: hong, nho: {} });
+  assert.deepEqual(goi, ['chrome']);
+  const zalo = [];
+  await donDep({ now: NOW, moiNgay: () => goi.push('moiNgay'), oThap: () => ({ canBao: true, sau: GB }), chrome: hong, bao: async (...a) => zalo.push(a), docCfg: hong, nho: {} });
+  assert.deepEqual(goi, ['chrome', 'moiNgay']);
+  assert.equal(zalo[0][0], undefined);
+  assert.match(zalo[0][1], /^Ổ đĩa chỉ còn 1\.0 GB/);
 });
