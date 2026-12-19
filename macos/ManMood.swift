@@ -232,7 +232,7 @@ struct ManMood: View {
         m.ma = Mood.maTuTen(ten, daCo: s.ch.maMoodDaCo)
         m.ten = ten; m.moTa = ""; m.thieu = []
         for (loai, _) in Mood.loai where m.nguon[loai] == nil { m.nguon[loai] = NguonCH.moi(loai) }
-        s.ch.mood.append(m)
+        themMood(m)
         chon = m.ma
     }
 
@@ -243,8 +243,16 @@ struct ManMood: View {
         x.ma = Mood.maTuTen(ten, daCo: s.ch.maMoodDaCo)
         x.ten = ten
         for (loai, _) in Mood.loai where x.nguon[loai] == nil { x.nguon[loai] = NguonCH.moi(loai) }
-        s.ch.mood.append(x)
+        themMood(x)
         chon = x.ma
+    }
+
+    /// Thêm mood rồi apMood(): mã mới có thể trùng mood đã mất mà Trang còn trỏ tới — Trang đó nhận số của mood mới ngay.
+    func themMood(_ m: MoodCH) {
+        var c = s.ch
+        c.mood.append(m)
+        c.apMood()
+        s.ch = c
     }
 
     func xoaMood(_ m: MoodCH) {
