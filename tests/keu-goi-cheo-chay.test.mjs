@@ -105,3 +105,26 @@ test('kho chế độ kho đã dùng hết gần đây → không bình luận, 
   assert.equal(goi.binhLuan.length, 0);
   assert.ok(nhatKy.some((s) => /hết câu/.test(s)));
 });
+
+test('rà soát: không mở được ô bình luận (đọc lỗi tạm) → bỏ lượt, không ghi chờ 3 ngày', async () => {
+  fs.rmSync(path.join(process.env.XKFB_DATA, 'keu-goi-cheo'), { recursive: true, force: true });
+  const { phien, goi } = taoPhien();
+  phien.cc.docNhanOSoan = async () => '';
+  await chay(phien);
+  assert.equal(goi.binhLuan.length, 0);
+  assert.deepEqual(docChoVao(), {});
+});
+
+test('rà soát: bảng tin rỗng (tải chậm) → không ghi chờ 3 ngày', async () => {
+  fs.rmSync(path.join(process.env.XKFB_DATA, 'keu-goi-cheo'), { recursive: true, force: true });
+  const { phien } = taoPhien({ dsBai: [] });
+  await chay(phien);
+  assert.deepEqual(docChoVao(), {});
+});
+
+test('rà soát: AI lặp id → không bình luận hai lần một bài', async () => {
+  fs.rmSync(path.join(process.env.XKFB_DATA, 'keu-goi-cheo'), { recursive: true, force: true });
+  const { phien, goi } = taoPhien({ ai: () => JSON.stringify({ bai: [{ id: 'p1', chon: true, diem: 9 }, { id: 'p1', chon: true, diem: 8 }], cau_moi: [] }) });
+  await chay(phien);
+  assert.deepEqual(goi.binhLuan.map((x) => x.id), ['p1']);
+});

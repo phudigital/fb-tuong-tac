@@ -70,7 +70,16 @@ const MAC_DINH_CHEO = () => ({
 });
 
 export function cauHinhCheo(kc) {
-  return dien(MAC_DINH_CHEO(), laObj(kc) ? kc : {});
+  const md = MAC_DINH_CHEO();
+  const c = dien(MAC_DINH_CHEO(), laObj(kc) ? kc : {});
+  // Sửa tay JSON sai kiểu không được làm vỡ mọi nguồn hay bỏ mất trần: mảng sai → [], số sai → mặc định.
+  for (const k of ['nhom', 'kho', 'boTrang']) c[k] = Array.isArray(c[k]) ? c[k].filter((x) => typeof x === 'string') : [];
+  for (const k of ['tiLeAI', 'moiNgay', 'moiLuot', 'moiNhomNgay', 'khongLapNgay']) {
+    const n = Number(c[k]);
+    c[k] = c[k] !== null && c[k] !== '' && Number.isFinite(n) && n >= 0 ? n : md[k];
+  }
+  if (!['tron', 'kho', 'ai'].includes(c.noiDung)) c.noiDung = md.noiDung;
+  return c;
 }
 
 /** Nguồn ảo của một Trang; null khi module tắt, Trang bị loại, hoặc chưa có nhóm.

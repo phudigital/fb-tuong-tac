@@ -50,6 +50,11 @@ async function motNhom(phien, cc, nhomId, can) {
   // Kiểm vào nhóm: mở ô bình luận bài đầu, đọc "Bình luận dưới tên …", đóng lại — không gõ chữ nào.
   const baiDau = tatCa.find((b) => !b.quangCao && b.coNutThich);
   const nhan = baiDau && !dau.coNutThamGia ? await cc.docNhanOSoan(page, baiDau.id, { khoa: khoaBai(baiDau) }) : '';
+  if (!dau.coNutThamGia && !String(nhan || '').trim()) {
+    // Không có bằng chứng rõ (bảng tin chưa tải, ô bình luận không mở được): chỉ bỏ lượt này, không khoá nhóm 3 ngày.
+    phien.ghi(`${tenNhom}: ${baiDau ? 'không mở được ô bình luận' : 'chưa đọc được bài nào'} để kiểm đã vào nhóm — bỏ nhóm này ở lượt này`);
+    return 0;
+  }
   if (danhGiaVaoNhom({ coNutThamGia: dau.coNutThamGia, nhanOSoan: nhan, tenTrang: trang.ten }) !== 'ok') {
     const lyDo = dau.coNutThamGia ? 'còn nút "Tham gia nhóm"' : `ô bình luận ghi "${String(nhan).slice(0, 80) || '(không mở được)'}"`;
     phien.ghi(`TRANG_CHUA_VAO_NHOM ${tenNhom}: ${lyDo} — bỏ nhóm này 3 ngày, không gõ chữ nào`);

@@ -163,7 +163,8 @@ export function chuanHoaChonCheo(txt, bai) {
   const chon = (Array.isArray(kq.bai) ? kq.bai : [])
     .filter((k) => k && k.chon === true && coId.has(String(k.id)))
     .map((k) => ({ id: String(k.id), diem: Number(k.diem) || 0, lyDo: k.ly_do || '' }))
-    .sort((x, y) => y.diem - x.diem);
+    .sort((x, y) => y.diem - x.diem)
+    .filter((k, i, ds) => ds.findIndex((x) => x.id === k.id) === i); // AI lặp id → một bài chỉ một câu
   const cauMoi = (Array.isArray(kq.cau_moi) ? kq.cau_moi : [])
     .filter((c) => typeof c === 'string')
     .map((c) => c.trim().replace(/^["'“]+|["'”]+$/g, ''))

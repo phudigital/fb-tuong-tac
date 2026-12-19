@@ -146,3 +146,23 @@ test('ghiChoVao / docChoVao', () => {
   ghiChoVao('a', '111', NOW);
   assert.equal(docChoVao()['a|111'], NOW.toISOString());
 });
+
+test('rà soát: AI lặp id bài → chỉ giữ một lần', () => {
+  const r = chuanHoaChonCheo(JSON.stringify({ bai: [{ id: 'a', chon: true, diem: 8 }, { id: 'a', chon: true, diem: 9 }, { id: 'b', chon: true, diem: 5 }] }), [{ id: 'a' }, { id: 'b' }]);
+  assert.deepEqual(r.chon.map((x) => x.id), ['a', 'b']);
+});
+
+test('rà soát: khối cấu hình sai kiểu không làm vỡ dsNguon', () => {
+  assert.equal(nguonCheo({ nhom: G1 }, trang('fb-a')), null);
+  assert.doesNotThrow(() => dsNguon(gan(trang('fb-a'), { nhom: [G1], boTrang: 5 })));
+  assert.equal(dsNguon(gan(trang('fb-a'), { nhom: [G1], boTrang: 5 })).at(-1).id, 'keu-goi-cheo');
+});
+
+test('rà soát: số sai kiểu vẫn giữ trần 65% và hạn mỗi lượt', () => {
+  const n = nguonCheo({ nhom: [G1], moiNgay: 'abc', moiLuot: '3' }, trang('fb-a', 20));
+  assert.equal(n.moiNgay.binhLuan, 13); // mặc định 15, trần 65% của 20 = 13
+  assert.equal(n.moiLuot.binhLuan, 3);
+  const m = nguonCheo({ nhom: [G1], moiNgay: 'x', moiLuot: null }, trang('fb-a', 30));
+  assert.equal(m.moiNgay.binhLuan, 15);
+  assert.equal(m.moiLuot.binhLuan, 2);
+});
