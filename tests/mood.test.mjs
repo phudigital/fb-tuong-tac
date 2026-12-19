@@ -114,3 +114,29 @@ test('kiemMood: mã sai, vượt trần, số âm', () => {
   assert.equal(kiemMood({ ma: 'a', ten: 'A', tranNgay: { binhLuan: 41 } }).length, 1);
   assert.equal(kiemMood({ ma: 'a', ten: 'A', tranNgay: {}, nguon: { nhom: { moiLuot: { cuon: -1 } } } }).length, 1);
 });
+
+test('mã mood "khong" để dành cho lệnh bỏ mood: kiemMood chặn, mục sửa tay không dùng được', () => {
+  assert.equal(kiemMood({ ma: 'khong', ten: 'Không', tranNgay: {} }).length, 1);
+  const c = cfg({ mood: 'khong', chinhRieng: ['tranNgay.binhLuan'] });
+  c.mood = [{ ma: 'khong', ten: 'Không', tranNgay: { binhLuan: 5, camXuc: 5, ghe: 5 } }];
+  const truoc = structuredClone(c);
+  assert.equal(dsMood(c).some((m) => m.ma === 'khong'), false);
+  assert.equal(timMood(c, 'khong'), null);
+  apMood(c);
+  assert.deepEqual(JSON.parse(JSON.stringify(c)), truoc);
+  assert.deepEqual(c.trang[0][MOOD], { ma: 'khong', ten: 'khong', mat: true, chinhRieng: 1 });
+});
+
+test('apMood: số lẻ của mood lấy phần nguyên; số riêng và ô chỉnh riêng của Trang giữ nguyên', () => {
+  const c = cfg({ mood: 'le', chinhRieng: ['nguon.nhom-1.diemToiThieu'] });
+  c.mood = [{ ma: 'le', ten: 'Lẻ', tranNgay: { binhLuan: 2.5, camXuc: 99.9 },
+    nguon: { nhom: { moiNgay: { binhLuan: 3.7 }, diemToiThieu: 6.2 }, 'bai-minh': { moiLuot: { ghe: 0.4 } } } }];
+  nguon(c, 'nhom-1').diemToiThieu = 4.5;
+  apMood(c);
+  assert.deepEqual(c.trang[0].tranNgay, { binhLuan: 2, camXuc: 99, ghe: 15 });
+  assert.equal(nguon(c, 'nhom-1').moiNgay.binhLuan, 3);
+  assert.equal(nguon(c, 'nhom-2').moiNgay.binhLuan, 3);
+  assert.equal(nguon(c, 'nhom-2').diemToiThieu, 6);
+  assert.equal(nguon(c, 'nhom-1').diemToiThieu, 4.5);
+  assert.equal(nguon(c, 'bai-minh').moiLuot.ghe, 0);
+});

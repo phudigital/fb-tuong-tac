@@ -23,6 +23,9 @@ export const MOOD = Symbol.for('xkfb.mood');
 const laObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const laSo = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
+/** Mã để dành cho lệnh `mood <Trang> khong` (bỏ mood): không mood nào được mang mã này. */
+export const MA_BO_MOOD = 'khong';
+
 function dongBang(x) {
   if (x && typeof x === 'object') for (const v of Object.values(x)) dongBang(v);
   return Object.freeze(x);
@@ -49,12 +52,12 @@ export function ghiO(obj, duong, v) {
   x[ks.at(-1)] = v;
 }
 
-// Mục hợp lệ trong cfg.mood: đối tượng có `ma` là chuỗi khác rỗng; trùng mã thì lấy mục đầu.
+// Mục hợp lệ trong cfg.mood: đối tượng có `ma` là chuỗi khác rỗng và khác "khong"; trùng mã thì lấy mục đầu.
 function moodTuTao(cfg) {
   if (!Array.isArray(cfg?.mood)) return [];
   const ra = [];
   for (const m of cfg.mood) {
-    if (!laObj(m) || typeof m.ma !== 'string' || m.ma === '' || ra.some((x) => x.ma === m.ma)) continue;
+    if (!laObj(m) || typeof m.ma !== 'string' || m.ma === '' || m.ma === MA_BO_MOOD || ra.some((x) => x.ma === m.ma)) continue;
     ra.push({ ...m, ten: typeof m.ten === 'string' && m.ten !== '' ? m.ten : m.ma });
   }
   return ra;
@@ -81,6 +84,8 @@ export function kiemMood(m) {
   const loi = [];
   if (typeof m.ma !== 'string' || !/^[a-z0-9-]+$/.test(m.ma)) {
     loi.push('Mã mood chỉ gồm chữ thường không dấu, số và gạch nối');
+  } else if (m.ma === MA_BO_MOOD) {
+    loi.push('Mã mood "khong" để dành cho lệnh bỏ mood, hãy đặt mã khác');
   }
   if (typeof m.ten !== 'string' || m.ten.trim() === '') loi.push('Tên mood không được để trống');
   for (const [k, tran] of Object.entries(TRAN_MOOD)) {
@@ -104,7 +109,10 @@ function nguonCuaTrang(trang) {
   return trang.nguon.filter((n) => laObj(n) && O_MOOD[n.loai]).map((n) => ({ id: n.id, loai: n.loai, khoi: n }));
 }
 
-/** Tính con số thật cho mọi Trang có mood (sửa thẳng cfg). Dữ liệu sai dạng chỉ bị bỏ qua, không ném lỗi. */
+/**
+ * Tính con số thật cho mọi Trang có mood (sửa thẳng cfg). Dữ liệu sai dạng chỉ bị bỏ qua, không ném lỗi.
+ * Số lấy từ mood dùng phần nguyên (như app); số riêng và ô chỉnh riêng của Trang giữ nguyên như viết.
+ */
 export function apMood(cfg) {
   if (!Array.isArray(cfg?.trang)) return cfg;
   for (const trang of cfg.trang) {
@@ -121,12 +129,12 @@ export function apMood(cfg) {
     if (!m) continue; // mood không còn: giữ nguyên số của Trang
     for (const [k, tran] of Object.entries(TRAN_MOOD)) {
       const v = docO(m.tranNgay, k);
-      if (!rieng.has(`tranNgay.${k}`) && laSo(v)) ghiO(trang, `tranNgay.${k}`, Math.min(v, tran));
+      if (!rieng.has(`tranNgay.${k}`) && laSo(v)) ghiO(trang, `tranNgay.${k}`, Math.min(Math.floor(v), tran));
     }
     for (const n of dsNguon) {
       for (const o of O_MOOD[n.loai]) {
         const v = docO(laObj(m.nguon) ? m.nguon[n.loai] : undefined, o);
-        if (!rieng.has(`nguon.${n.id}.${o}`) && laSo(v)) ghiO(n.khoi, o, v);
+        if (!rieng.has(`nguon.${n.id}.${o}`) && laSo(v)) ghiO(n.khoi, o, Math.floor(v));
       }
     }
   }

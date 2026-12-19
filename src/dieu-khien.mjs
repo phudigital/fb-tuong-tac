@@ -94,21 +94,24 @@ export function sapXepTrang(cfg, dsMa) {
  * Kiểm mọi Trang trên bản sao trước; lỗi thì không ghi gì. --xem: không ghi cấu hình, tệp trạng thái hay nhật ký.
  */
 export function lenhMood(thamSo = []) {
+  // Cấu hình chưa có mảng trang: coi như không có Trang nào.
+  const dsTrang = (cfg) => (Array.isArray(cfg.trang) ? cfg.trang : []);
   if (!thamSo.length) {
     const cfg = docCauHinh();
     return {
       mood: dsMood(cfg).map((m) => (m.daSua ? { ...m, goc: MOOD_SAN.find((x) => x.ma === m.ma) } : m)),
-      trang: cfg.trang.map((t) => ({ ma: t.ma, ten: t.ten, mood: t.mood || null, chinhRieng: t[MOOD]?.chinhRieng ?? 0 })),
+      trang: dsTrang(cfg).map((t) => ({ ma: t.ma, ten: t.ten, mood: t.mood || null, chinhRieng: t[MOOD]?.chinhRieng ?? 0 })),
     };
   }
   const xem = thamSo.includes('--xem');
   const [dich, maMood] = thamSo.filter((x) => x !== '--xem');
   if (!dich || !maMood) throw new Error('dùng: mood [<mã Trang> | --tat-ca] <mã mood | khong> [--xem]');
-  const dsMa = (cfg) => (dich === '--tat-ca' ? cfg.trang.map((t) => t.ma) : [dich]);
+  const dsMa = (cfg) => (dich === '--tat-ca' ? dsTrang(cfg).map((t) => t.ma) : [dich]);
   const tho = JSON.parse(fs.readFileSync(path.join(DATA, 'config.json'), 'utf-8'));
   const ban = structuredClone(tho);
+  ban.trang = dsTrang(ban); // bản sao: Trang lạ thì layTrang báo "Không có Trang", không vỡ TypeError
   const kq = dsMa(ban).map((ma) => doiMood(ban, ma, maMood));
-  if (xem) return kq;
+  if (xem || !kq.length) return kq; // không có Trang nào để đổi: không ghi gì
   ghiDoiMood(docCauHinh()); // lần đầu: ghi mood hiện tại làm mốc để dòng nhật ký dưới đây có "trước"
   let ra;
   ghiCauHinh((cfg) => {

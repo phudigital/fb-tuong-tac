@@ -154,6 +154,24 @@ test('lenhMood []: mood có sẵn đã sửa kèm số gốc', () => {
   fs.writeFileSync(TEP, goc);
 });
 
+test('lenhMood: cấu hình không có mảng trang', () => {
+  const goc = fs.readFileSync(TEP, 'utf8');
+  fs.writeFileSync(TEP, JSON.stringify({ mood: [{ ma: 'cua-toi', ten: 'Của tôi', tranNgay: {} }] }));
+  try {
+    const kq = lenhMood([]);
+    assert.deepEqual(kq.mood.map((m) => m.ma), ['khoi-dong', 'deu-dan', 'tang-toc', 'nghi', 'cua-toi']);
+    assert.deepEqual(kq.trang, []);
+    const truoc = fs.readFileSync(TEP);
+    assert.deepEqual(lenhMood(['--tat-ca', 'nghi', '--xem']), []);
+    assert.deepEqual(imLang(() => lenhMood(['--tat-ca', 'nghi'])), []);
+    assert.throws(() => lenhMood(['fb-a', 'nghi', '--xem']), /Không có Trang "fb-a"/);
+    assert.deepEqual(fs.readFileSync(TEP), truoc);
+    assert.equal(fs.existsSync(path.join(tam, 'mood-hien.json')), false);
+  } finally {
+    fs.writeFileSync(TEP, goc);
+  }
+});
+
 test('lenhMood --xem: trả kết quả, không ghi gì', () => {
   const truoc = fs.readFileSync(TEP);
   const kq = lenhMood(['fb-a', 'nghi', '--xem']);
