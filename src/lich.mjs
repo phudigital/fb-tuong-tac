@@ -7,6 +7,7 @@ import { cauHinhNhip, chonViec, sauLuot, docNhip, ghiNhip } from './lib/lich-nhi
 import { docSo } from './lib/so-ghi.mjs';
 import { chayNguon } from './lib/phien.mjs';
 import { donDep } from './lib/don-rac.mjs';
+import { ghiDoiMood } from './lib/mood-doi.mjs';
 
 const daChay = docDaChay(); // "<ngày>|<mã>|<nguồn>|<HH:MM>" — giữ qua lần khởi động lại
 const lech = new Map(); // lệch phút ngẫu nhiên cố định cho từng mốc trong ngày
@@ -28,6 +29,11 @@ while (true) {
     ghi(`[lich] lỗi đọc cấu hình: ${e.message}`);
     await ngu(10 * 60_000);
     continue;
+  }
+  try {
+    ghiDoiMood(cfg); // một dòng nhật ký khi Trang đổi mood (từ app, lệnh hay sửa tay)
+  } catch (e) {
+    ghi(`[lich] mood: ${e.message}`);
   }
   if (cauHinhNhip(cfg).bat !== false) {
     await luotNhip(cfg);

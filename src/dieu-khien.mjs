@@ -5,6 +5,8 @@
 //   node src/dieu-khien.mjs bat <ma> | tat <ma>   bật / tắt Trang trong lịch (ghi vào data/config.json)
 //   node src/dieu-khien.mjs thu-ai                gọi thử AI bằng khoá trong cấu hình
 //   node src/dieu-khien.mjs kiem-dang-nhap [ma]   kiểm đăng nhập (Chrome ẩn, chỉ đọc), in JSON [{ma,ten,kq,chiTiet}]
+//   node src/dieu-khien.mjs mood                  JSON {mood, trang}: mọi mood (có sẵn đã sửa kèm goc) và mood từng Trang
+//   node src/dieu-khien.mjs mood <ma>|--tat-ca <maMood>|khong [--xem]   gắn / bỏ mood, in JSON kết quả từng Trang (--xem: không ghi)
 //   node src/dieu-khien.mjs don-rac               dọn rác ngay (nhật ký, tệp tạm, cache Chrome vượt ngân sách, Chrome mồ côi), in JSON {truoc,sau,chiTiet,tomTat,canhBao}
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +19,8 @@ import { dsNguon, tranNgay } from './lib/nguon.mjs';
 import { docDangNhap, tinhDangNhap, kiemDangNhap } from './lib/dang-nhap-tt.mjs';
 import { donRac, ghiKetQua } from './lib/don-rac.mjs';
 import { donChromeMoCoi } from './lib/rac-chrome.mjs';
+import { dsMood, MOOD, MOOD_SAN } from './lib/mood.mjs';
+import { doiMood, ghiDoiMood } from './lib/mood-doi.mjs';
 import { cauHinhNhip, nhipTrangThai, docNhip, luotKe } from './lib/lich-nhip.mjs';
 
 function mocKeTiep(lich, bay = phutVN()) {
@@ -85,6 +89,37 @@ export function sapXepTrang(cfg, dsMa) {
   return cfg;
 }
 
+/**
+ * Lệnh mood. [] → { mood, trang }. [<ma Trang> | '--tat-ca', <ma mood> | 'khong', '--xem'?] → kết quả doiMood từng Trang.
+ * Kiểm mọi Trang trên bản sao trước; lỗi thì không ghi gì. --xem: không ghi cấu hình, tệp trạng thái hay nhật ký.
+ */
+export function lenhMood(thamSo = []) {
+  if (!thamSo.length) {
+    const cfg = docCauHinh();
+    return {
+      mood: dsMood(cfg).map((m) => (m.daSua ? { ...m, goc: MOOD_SAN.find((x) => x.ma === m.ma) } : m)),
+      trang: cfg.trang.map((t) => ({ ma: t.ma, ten: t.ten, mood: t.mood || null, chinhRieng: t[MOOD]?.chinhRieng ?? 0 })),
+    };
+  }
+  const xem = thamSo.includes('--xem');
+  const [dich, maMood] = thamSo.filter((x) => x !== '--xem');
+  if (!dich || !maMood) throw new Error('dùng: mood [<mã Trang> | --tat-ca] <mã mood | khong> [--xem]');
+  const dsMa = (cfg) => (dich === '--tat-ca' ? cfg.trang.map((t) => t.ma) : [dich]);
+  const tho = JSON.parse(fs.readFileSync(path.join(DATA, 'config.json'), 'utf-8'));
+  const ban = structuredClone(tho);
+  const kq = dsMa(ban).map((ma) => doiMood(ban, ma, maMood));
+  if (xem) return kq;
+  ghiDoiMood(docCauHinh()); // lần đầu: ghi mood hiện tại làm mốc để dòng nhật ký dưới đây có "trước"
+  let ra;
+  ghiCauHinh((cfg) => {
+    const moi = structuredClone(cfg);
+    ra = dsMa(moi).map((ma) => doiMood(moi, ma, maMood));
+    cfg.trang = moi.trang;
+  });
+  ghiDoiMood(docCauHinh());
+  return ra;
+}
+
 export function trangThai() {
   const cfg = docCauHinh();
   const so = docSo();
@@ -101,6 +136,9 @@ export function trangThai() {
       const loiHom = so.filter((x) => x.trang === t.ma && x.loai === 'loi' && ngayVN(new Date(x.ts)) === hom);
       const nguon = dsNguon(t);
       const tran = tranNgay(t);
+      // Trần thật của Trang; Trang kiểu cũ còn bị hạn ngày của bảng tin ngầm chặn.
+      const btCu = Array.isArray(t.nguon) ? null : nguon.find((n) => n.id === 'bang-tin');
+      const toiDa = (k) => (btCu && Number.isFinite(btCu.moiNgay?.[k]) ? Math.min(tran[k], btCu.moiNgay[k]) : tran[k]);
       const lichGop = [...new Set(nguon.filter((n) => n.bat !== false).flatMap((n) => n.lich || []))].sort();
       const dsNguonTT = nguon.map((n) => trangThaiNguon(t, n, so, loiHom, nhip));
       return {
@@ -108,9 +146,10 @@ export function trangThai() {
         ten: t.ten,
         bat: !!t.bat,
         camXuc: demHomNay(t.ma, 'cam_xuc', so),
-        camXucToiDa: t.moiNgay?.camXuc ?? 20,
+        mood: t[MOOD] ? { ...t[MOOD] } : null,
+        camXucToiDa: toiDa('camXuc'),
         binhLuan: demHomNay(t.ma, 'binh_luan', so),
-        binhLuanToiDa: t.moiNgay?.binhLuan ?? 8,
+        binhLuanToiDa: toiDa('binhLuan'),
         loi: loiHom.length,
         loiCuoi: loiHom.at(-1)?.ghiChu ?? null,
         lich: lichGop,
@@ -143,6 +182,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   switch (lenh) {
     case 'trang-thai':
       console.log(JSON.stringify(trangThai()));
+      break;
+    case 'mood':
+      console.log(JSON.stringify(lenhMood(process.argv.slice(3))));
       break;
     case 'tam-dung':
       layTrang(docCauHinh(), ma);
@@ -198,7 +240,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       break;
     }
     default:
-      console.error('Lệnh: trang-thai | kiem-dang-nhap [ma] | don-rac | tam-dung <ma> <giờ> | bo-tam-dung <ma> | bat <ma> | tat <ma> | thu-ai');
+      console.error('Lệnh: trang-thai | mood [<ma>|--tat-ca <maMood>|khong [--xem]] | kiem-dang-nhap [ma] | don-rac | tam-dung <ma> <giờ> | bo-tam-dung <ma> | bat <ma> | tat <ma> | thu-ai');
       process.exit(1);
   }
 }

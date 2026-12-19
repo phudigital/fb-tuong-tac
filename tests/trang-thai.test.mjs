@@ -47,6 +47,9 @@ const { trangThai } = await import('../src/dieu-khien.mjs');
 test('trangThai: trần ngày của Trang đếm mọi nguồn', () => {
   const a = trangThai().trang.find((t) => t.ma === 'fb-a');
   assert.deepEqual(a.tranNgay, { binhLuan: [1, 12], camXuc: [3, 30], ghe: [1, 6] });
+  assert.equal(a.mood, null);
+  assert.equal(a.binhLuanToiDa, 12);
+  assert.equal(a.camXucToiDa, 30);
 });
 
 test('trangThai: mỗi nguồn có số hôm nay, tối đa, cảnh báo gần nhất hôm nay', () => {
@@ -88,6 +91,7 @@ test('trangThai: Trang cũ không có nguon → một nguồn bang-tin, các tr�
   const c = trangThai().trang.find((t) => t.ma === 'fb-cu');
   assert.deepEqual(c.nguon.map((n) => n.id), ['bang-tin']);
   assert.equal(c.binhLuanToiDa, 8);
+  assert.equal(c.camXucToiDa, 20);
   assert.deepEqual(c.lich, ['09:00']);
   for (const k of ['camXuc', 'binhLuan', 'loi', 'tamDung', 'dangChay', 'coHoSo', 'binhLuanGanDay']) assert.ok(k in c, k);
 });

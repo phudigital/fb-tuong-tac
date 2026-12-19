@@ -3,6 +3,7 @@
 import { trongGioHoatDong, ngayVN } from './chung.mjs';
 import { dangTamDung, nguonCua } from './so-ghi.mjs';
 import { hanMuc } from './nguon.mjs';
+import { MOOD } from './mood.mjs';
 
 export const MCP_MOI_NGAY = { binhLuan: 5, camXuc: 15, ghe: 3 };
 const TEN_LOAI = { binhLuan: 'bình luận', camXuc: 'cảm xúc', ghe: 'ghé' };
@@ -50,6 +51,8 @@ export function cheKhoa(k) {
 export function cauHinhChe(cfg) {
   const ban = structuredClone(cfg);
   if (ban.ai?.apiKey) ban.ai.apiKey = cheKhoa(ban.ai.apiKey);
+  // Khoá Symbol không qua được structuredClone → chép mood đang dùng ra trường thường.
+  if (Array.isArray(cfg?.trang)) cfg.trang.forEach((t, i) => t?.[MOOD] && (ban.trang[i].moodDangDung = { ...t[MOOD] }));
   return ban;
 }
 
