@@ -518,6 +518,69 @@ final class SoanCauHinh: ObservableObject {
         ch = c; goc = c; thongBao = l
         if chonTrang != "__chung" && chonTrang != "__cheo" && chonTrang != "__mood" && !c.trang.contains(where: { $0.ma == chonTrang }) { chonTrang = "__chung" }
     }
+    /// Gọi sau khi lệnh ngoài (đổi mood nhanh ở thanh menu / Tổng quan) vừa ghi tệp.
+    /// Biểu mẫu chưa sửa → đọc lại cả tệp. Đang sửa dở → chỉ lấy phần mood của các Trang tệp đã đổi
+    /// (mood, chinhRieng, ô mood quản) vào cả `ch` lẫn `goc`; sửa dở khác giữ nguyên, Lưu không đưa mood cũ về.
+    func sauGhiNgoai() {
+        if !daSua { napLai(); return }
+        let (tep, l) = CauHinh.doc()
+        guard l == nil else { return }   // tệp không đọc được: để yên biểu mẫu
+        let (c, g) = CauHinh.ghepMoodNgoai(ch: ch, goc: goc, tep: tep)
+        if c != ch { ch = c }
+        if g != goc { goc = g }
+    }
+}
+
+/// Phần mood của một Trang: mã mood, ô chỉnh riêng, số các ô mood quản (khoá gồm loại nguồn + đường dẫn).
+struct PhanMood: Equatable { let mood: String; let chinhRieng: Set<String>; let so: [String: Int] }
+
+extension TrangCH {
+    var phanMood: PhanMood {
+        var so: [String: Int] = [:]
+        for x in Mood.tran { so["tranNgay.\(x.khoa)"] = tranNgay[keyPath: x.kp] }
+        for n in nguon { for o in Mood.o(n.loai) { so["\(n.loai)|\(duongDan(n, o))"] = n[keyPath: o.kp] } }
+        return PhanMood(mood: mood, chinhRieng: Set(chinhRieng), so: so)
+    }
+
+    /// Chép phần mood của `f` (cùng Trang, đọc từ tệp): mã mood, chinhRieng, ba trần ngày, ô mood quản của nguồn
+    /// cùng id và cùng loại. Nguồn chỉ có trong biểu mẫu giữ số và ô chỉnh riêng của nó; nguồn chỉ có trong tệp bỏ qua.
+    mutating func layPhanMood(_ f: TrangCH) {
+        let chiMau = nguon.filter { n in !f.nguon.contains { $0.id == n.id && $0.loai == n.loai } }
+        let riengMau = chinhRieng.filter { p in chiMau.contains { p.hasPrefix("nguon.\($0.id).") } }
+        mood = f.mood
+        chinhRieng = Array(Set(f.chinhRieng + riengMau)).sorted()
+        for x in Mood.tran { tranNgay[keyPath: x.kp] = f.tranNgay[keyPath: x.kp] }
+        for k in nguon.indices {
+            guard let n = f.nguon.first(where: { $0.id == nguon[k].id && $0.loai == nguon[k].loai }) else { continue }
+            for o in Mood.o(n.loai) { nguon[k][keyPath: o.kp] = n[keyPath: o.kp] }
+        }
+    }
+}
+
+extension CauHinh {
+    /// Ghép ba phía sau một lần ghi ngoài: Trang nào có phần mood trong `tep` khác `goc` (tức lệnh ngoài đã đổi)
+    /// thì `ch` lấy phần mood đó rồi tính lại theo mood của biểu mẫu; `goc` lấy phần mood của `tep` cho mọi Trang
+    /// có ở cả hai. Trang chỉ có ở một phía, Trang tệp không đổi, và mọi thứ ngoài phần mood: giữ như cũ.
+    static func ghepMoodNgoai(ch: CauHinh, goc: CauHinh, tep: CauHinh) -> (ch: CauHinh, goc: CauHinh) {
+        var c = ch, g = goc
+        var daDoi = Set<String>()
+        for i in g.trang.indices {
+            guard let f = tep.trang.first(where: { $0.ma == g.trang[i].ma }) else { continue }
+            if f.phanMood != g.trang[i].phanMood { daDoi.insert(f.ma) }
+            g.trang[i].layPhanMood(f)
+        }
+        var chiSo: [Int] = []
+        for i in c.trang.indices where daDoi.contains(c.trang[i].ma) {
+            guard let f = tep.trang.first(where: { $0.ma == c.trang[i].ma }) else { continue }
+            c.trang[i].layPhanMood(f)
+            chiSo.append(i)
+        }
+        // Tính lại theo mood của biểu mẫu (có thể đang sửa dở số mood) — chỉ cho các Trang vừa chép.
+        var tinh = c
+        tinh.apMood()
+        for i in chiSo { c.trang[i] = tinh.trang[i] }
+        return (c, g)
+    }
 }
 
 struct ManCauHinh: View {

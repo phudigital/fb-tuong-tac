@@ -339,6 +339,8 @@ final class Kho: ObservableObject {
         return gan?.linkMo
     }
     @Published var dangLamMoi = false
+    /// Mọi mood (có sẵn trước, rồi tự tạo) — đọc lại cùng lúc làm mới, cho menu đổi mood nhanh.
+    @Published var dsMood: [MoodCH] = []
 
     private var mocNhatKy: (Date, UInt64)?
     private var mocSoGhi: (Date, UInt64)?
@@ -380,7 +382,9 @@ final class Kho: ObservableObject {
             let (ma, txt) = MoiTruong.chayMay(["src/dieu-khien.mjs", "trang-thai"])
             let tt = ma == 0 ? try? JSONDecoder().decode(TrangThai.self, from: Data(txt.utf8)) : nil
             let dv = MoiTruong.dangNap(NHAN_DICH_VU)
+            let dm = CauHinh.doc().0.dsMood
             DispatchQueue.main.async {
+                if self.dsMood != dm { self.dsMood = dm }
                 self.trangThai = tt
                 self.loiTrangThai = tt == nil ? String(txt.trimmingCharacters(in: .whitespacesAndNewlines).suffix(300)) : nil
                 self.dichVuChay = dv
@@ -435,10 +439,24 @@ final class Kho: ObservableObject {
 
     private var viec: [String: Process] = [:]
 
+    /// Nội dung hộp thoại; dài quá (bảng xác nhận đổi mood mọi Trang) thì đặt trong khung cuộn.
+    private func datNoiDung(_ a: NSAlert, _ s: String) {
+        guard s.split(separator: "\n", omittingEmptySubsequences: false).count > 24 else { a.informativeText = s; return }
+        let cuon = NSTextView.scrollableTextView()
+        cuon.frame = NSRect(x: 0, y: 0, width: 460, height: 340)
+        cuon.borderType = .bezelBorder
+        if let tv = cuon.documentView as? NSTextView {
+            tv.isEditable = false
+            tv.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            tv.string = s
+        }
+        a.accessoryView = cuon
+    }
+
     func bao(_ tieuDe: String, _ noiDung: String) {
         let a = NSAlert()
         a.messageText = tieuDe
-        a.informativeText = noiDung
+        datNoiDung(a, noiDung)
         NSApp.activate(ignoringOtherApps: true)
         a.runModal()
     }
@@ -446,7 +464,7 @@ final class Kho: ObservableObject {
     func hoi(_ tieuDe: String, _ noiDung: String, _ nut: String) -> Bool {
         let a = NSAlert()
         a.messageText = tieuDe
-        a.informativeText = noiDung
+        datNoiDung(a, noiDung)
         a.addButton(withTitle: nut)
         a.addButton(withTitle: "Huỷ")
         NSApp.activate(ignoringOtherApps: true)
@@ -563,6 +581,80 @@ final class Kho: ObservableObject {
         DispatchQueue.global().async {
             MoiTruong.chayMay(["src/dieu-khien.mjs"] + args)
             DispatchQueue.main.async { self.lamMoi() }
+        }
+    }
+
+    // MARK: Đổi mood nhanh
+
+    /// Một Trang trong kết quả `mood … --xem` của bộ máy.
+    struct DoiMoodXem: Decodable {
+        struct Dong: Decodable { let nhan: String; let truoc: Double?; let sau: Double? }
+        struct Giu: Decodable { let nhan: String }
+        let ma: String, ten: String
+        let truoc: String?, sau: String?
+        let thayDoi: [Dong]
+        let giu: [Giu]
+    }
+
+    private var dangDoiMood = false
+
+    /// Dòng lỗi của bộ máy ("Error: …"); không có thì đuôi đầu ra.
+    static func loiMay(_ ra: String) -> String {
+        if let d = ra.split(separator: "\n").last(where: { $0.hasPrefix("Error: ") }) { return String(d.dropFirst(7)) }
+        return String(ra.trimmingCharacters(in: .whitespacesAndNewlines).suffix(600))
+    }
+
+    /// Đổi mood ngay (ghi qua dòng lệnh, không qua Cấu hình): xem trước bằng --xem, hỏi lại các dòng thay đổi rồi ghi.
+    /// maTrang nil = mọi Trang; mood "khong" = bỏ mood. Mỗi lúc chỉ một lần đổi.
+    func doiMood(maTrang: String?, mood: String) {
+        if dangDoiMood { NSSound.beep(); return }
+        dangDoiMood = true
+        let dich = maTrang ?? "--tat-ca"
+        let ai = maTrang.map { tenTrang[$0] ?? $0 } ?? "mọi Trang"
+        let lenh = ["src/dieu-khien.mjs", "mood", dich, mood]
+        DispatchQueue.global().async {
+            let (ma0, ra) = MoiTruong.chayMay(lenh + ["--xem"])
+            let dong = ra.split(separator: "\n").last { $0.hasPrefix("[") }
+            let ds = ma0 == 0 ? dong.flatMap { try? JSONDecoder().decode([DoiMoodXem].self, from: Data($0.utf8)) } : nil
+            let tenMood = mood == "khong" ? "Không dùng mood"
+                : ds?.compactMap(\.sau).first ?? CauHinh.doc().0.dsMood.first { $0.ma == mood }?.ten ?? mood
+            DispatchQueue.main.async {
+                guard let ds else {
+                    self.dangDoiMood = false
+                    self.bao("Không đổi được mood", Kho.loiMay(ra))
+                    return
+                }
+                let doi = ds.filter { !$0.thayDoi.isEmpty || $0.truoc != $0.sau }
+                if doi.isEmpty {
+                    self.dangDoiMood = false
+                    self.bao("Không có gì thay đổi", mood == "khong" ? "\(ai) đang không dùng mood." : "\(ai) đã ở mood “\(tenMood)”, con số không đổi.")
+                    return
+                }
+                let so = { (x: Double?) in x.map { $0 == $0.rounded() ? String(Int($0)) : String($0) } ?? "—" }
+                var khoi = doi.map { t -> String in
+                    var dong = ["\(t.ten): \(t.truoc ?? "không mood") → \(t.sau ?? "không mood")"]
+                    dong += t.thayDoi.map { "   \($0.nhan): \(so($0.truoc)) → \(so($0.sau))" }
+                    if !t.giu.isEmpty { dong.append("   Giữ nguyên ô chỉnh riêng: \(t.giu.map(\.nhan).joined(separator: ", "))") }
+                    return dong.joined(separator: "\n")
+                }
+                let yen = ds.filter { x in !doi.contains { $0.ma == x.ma } }
+                if !yen.isEmpty { khoi.append("Không đổi: \(yen.map(\.ten).joined(separator: ", "))") }
+                khoi.append("Có hiệu lực ngay, từ lượt chạy kế tiếp.")
+                guard self.hoi("Đổi mood \(ai) sang “\(tenMood)”?", khoi.joined(separator: "\n\n"), "Đổi mood") else {
+                    self.dangDoiMood = false
+                    return
+                }
+                DispatchQueue.global().async {
+                    let (ma1, ra1) = MoiTruong.chayMay(lenh)
+                    DispatchQueue.main.async {
+                        self.dangDoiMood = false
+                        if ma1 != 0 { self.bao("Không đổi được mood", Kho.loiMay(ra1)) }
+                        // Lỗi vẫn đọc lại: tệp có thể đã ghi trước khi lỗi; tệp không đổi thì hai bước này vô hại.
+                        self.lamMoi()
+                        SoanCauHinh.chung.sauGhiNgoai()
+                    }
+                }
+            }
         }
     }
 

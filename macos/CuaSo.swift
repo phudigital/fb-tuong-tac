@@ -254,6 +254,7 @@ struct HangTrang: View {
                     .foregroundStyle(ht.chay ? .primary : .secondary)
                 NhanHienTrang(t: t, ht: ht)
                 NhanDangNhap(t: t)
+                if let m = t.mood { NhanMood(m: m) }
                 Spacer(minLength: 8)
                 Menu {
                     Button("Mọi nguồn đang bật") { kho.chayThat(t) }
@@ -286,6 +287,8 @@ struct HangTrang: View {
                     Button("Kiểm đăng nhập") { kho.kiemDangNhap(ma: t.ma) }.disabled(kho.dangKiemDangNhap || t.dangChay != nil)
                     Button("Lấy đăng nhập từ Firefox…") { kho.layTuFirefox(ma: t.ma, ten: t.ten) }
                     Button("Đăng nhập lại…") { kho.dangNhap(ma: t.ma, ten: t.ten) }.disabled(t.dangChay != nil)
+                    Divider()
+                    menuMood
                     Divider()
                     Button("Lên trên") { lenTren?() }.disabled(lenTren == nil)
                     Button("Xuống dưới") { xuongDuoi?() }.disabled(xuongDuoi == nil)
@@ -365,6 +368,20 @@ struct HangTrang: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(canChuY ? Color.orange.opacity(0.7) : Color.secondary.opacity(0.2), lineWidth: canChuY ? 1.5 : 1))
+    }
+
+    /// Menu con "Mood" đổi nhanh (ghi ngay qua dòng lệnh, có bảng xác nhận); dấu chọn ở mood đang dùng.
+    var menuMood: some View {
+        let hienTai = t.mood?.ma ?? ""
+        return Picker("Mood", selection: Binding(get: { hienTai }, set: { m in
+            if m != hienTai { kho.doiMood(maTrang: t.ma, mood: m.isEmpty ? "khong" : m) }
+        })) {
+            Text("Không dùng mood").tag("")
+            Divider()
+            ForEach(kho.dsMood) { Text($0.ten).tag($0.ma) }
+            if let m = t.mood, m.mat { Text("\(m.ten) — mood không còn").tag(m.ma) }
+        }
+        .pickerStyle(.menu)
     }
 
     var keTiepChu: String {
@@ -453,6 +470,25 @@ struct DongLuotVua: View {
             }
         } icon: { Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary) }
         .lineLimit(1)
+    }
+}
+
+/// Nhãn mood nhỏ cạnh tên Trang: tên mood, "+N chỉnh riêng"; cam kèm "mood không còn" khi mood đã mất.
+struct NhanMood: View {
+    let m: MoodTT
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: m.mat ? "exclamationmark.triangle.fill" : "dial.medium")
+            Text(m.ten)
+            if m.mat { Text("· mood không còn") }
+            if m.chinhRieng > 0 { Text("+\(m.chinhRieng) chỉnh riêng").foregroundStyle(m.mat ? Color.orange : Color.secondary) }
+        }
+        .font(.caption).lineLimit(1)
+        .foregroundStyle(m.mat ? Color.orange : Color.primary)
+        .padding(.horizontal, 7).padding(.vertical, 2)
+        .background(Capsule().fill(m.mat ? Color.orange.opacity(0.15) : Color.secondary.opacity(0.12)))
+        .help(m.mat ? "Mood “\(m.ma)” không còn — Trang đang chạy bằng số riêng. Chọn mood khác ở ⋯ → Mood."
+              : m.chinhRieng > 0 ? "Mood “\(m.ten)”, \(m.chinhRieng) ô Trang giữ số riêng." : "Mood “\(m.ten)”")
     }
 }
 

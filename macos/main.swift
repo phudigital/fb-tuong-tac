@@ -106,6 +106,11 @@ final class UngDung: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDe
         if let tt = kho.trangThai {
             menu.addItem(dongChu(kho.dichVuChay ? "Chạy nền: bật · giờ hoạt động \(tt.gioHoatDong)" : "Chạy nền: TẮT",
                                  kho.dichVuChay ? "checkmark.circle" : "pause.circle"))
+            if !tt.trang.isEmpty {
+                // Dấu chọn chỉ khi mọi Trang cùng một mood (hoặc cùng không mood).
+                let cung = Set(tt.trang.map { $0.mood?.ma ?? "" })
+                menu.addItem(menuMood("Mood cho mọi Trang", trang: nil, hienTai: cung.count == 1 ? cung.first : nil))
+            }
             for t in tt.trang { menu.addItem(mucTrang(t)) }
         } else {
             menu.addItem(dongChu(kho.dangLamMoi ? "Đang đọc tình trạng…" : "Không đọc được tình trạng", "exclamationmark.triangle"))
@@ -158,6 +163,7 @@ final class UngDung: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDe
             sub.addItem(muc("Tạm dừng 24 giờ", #selector(tamDung(_:)), tuongTrung: "pause.circle", dt: t.ma))
         }
         sub.addItem(muc(t.bat ? "Tắt khỏi lịch" : "Bật trong lịch", #selector(batTatTrang(_:)), dt: t.ma))
+        sub.addItem(menuMood("Mood", trang: t.ma, hienTai: t.mood?.ma ?? "", mat: t.mood?.mat == true ? t.mood : nil))
         sub.addItem(muc("Lấy đăng nhập từ Firefox…", #selector(layTuFirefox(_:)), tuongTrung: "arrow.down.doc", dt: t.ma))
         sub.addItem(muc("Đăng nhập lại…", #selector(dangNhap(_:)), tuongTrung: "person.badge.key", dt: t.ma, bat: t.dangChay == nil))
         if !t.binhLuanGanDay.isEmpty {
@@ -170,6 +176,37 @@ final class UngDung: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDe
         }
         m.submenu = sub
         return m
+    }
+
+    /// Một lựa chọn trong menu "Mood": Trang (nil = mọi Trang) + mã mood ("khong" = bỏ mood).
+    struct ChonMood { let trang: String?; let mood: String }
+
+    /// Menu con đổi mood nhanh: "Không dùng mood" + mọi mood, dấu chọn ở mood `hienTai` ("" = không mood, nil = không đánh dấu).
+    func menuMood(_ tieuDe: String, trang: String?, hienTai: String?, mat: MoodTT? = nil) -> NSMenuItem {
+        let m = NSMenuItem(title: tieuDe, action: nil, keyEquivalent: "")
+        m.image = NSImage(systemSymbolName: "dial.medium", accessibilityDescription: nil)
+        let sub = NSMenu()
+        let khong = muc("Không dùng mood", #selector(chonMood(_:)), dt: ChonMood(trang: trang, mood: "khong"))
+        khong.state = hienTai == "" ? .on : .off
+        sub.addItem(khong)
+        sub.addItem(.separator())
+        for x in kho.dsMood {
+            let i = muc(x.ten, #selector(chonMood(_:)), dt: ChonMood(trang: trang, mood: x.ma))
+            i.state = x.ma == hienTai ? .on : .off
+            sub.addItem(i)
+        }
+        if let mat {
+            let i = dongChu("\(mat.ten) — mood không còn", "exclamationmark.triangle")
+            i.state = .on
+            sub.addItem(i)
+        }
+        m.submenu = sub
+        return m
+    }
+
+    @objc func chonMood(_ s: NSMenuItem) {
+        guard s.state != .on, let c = s.representedObject as? ChonMood else { return }   // đang dùng rồi: không làm gì
+        kho.doiMood(maTrang: c.trang, mood: c.mood)
     }
 
     func trang(_ s: NSMenuItem) -> TrangTT? {
