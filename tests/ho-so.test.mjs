@@ -46,10 +46,18 @@ test('donCacheHoSo: mỗi 24 giờ dọn một lần', () => {
 
 test('donCacheHoSo: Chrome đang mở hồ sơ (SingletonLock) thì không đụng', () => {
   const d = taoHoSo('fb-c');
-  fs.symlinkSync('may-1234', path.join(d, 'SingletonLock'));
+  fs.symlinkSync(`may-${process.pid}`, path.join(d, 'SingletonLock'));
   const kq = donCacheHoSo('fb-c', { now: 1_000_000 });
   assert.equal(kq.daDon, false);
   assert.equal(fs.existsSync(path.join(d, 'Default/Cache')), true);
+});
+
+test('donCacheHoSo: khoá sót của Chrome đã chết không chặn việc dọn', () => {
+  const d = taoHoSo('fb-d');
+  fs.symlinkSync('may-2147483646', path.join(d, 'SingletonLock'));
+  const kq = donCacheHoSo('fb-d', { now: 1_000_000 });
+  assert.equal(kq.daDon, true);
+  assert.equal(fs.existsSync(path.join(d, 'Default/Cache')), false);
 });
 
 test('donCacheHoSo: hồ sơ chưa có thì bỏ qua, không lỗi', () => {

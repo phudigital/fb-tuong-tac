@@ -4,6 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { chromium } from 'playwright-core';
 import { DATA, ngauNhien, ngu, ghi } from './chung.mjs';
+import { CACHE, dungLuong, chromeDangMo } from './rac-chrome.mjs';
 
 export const thuMucHoSo = (ma) => path.join(DATA, 'ho-so', ma);
 
@@ -13,28 +14,15 @@ const THU_MUC_CACHE = [
   'GraphiteDawnCache', 'GPUPersistentCache', 'GrShaderCache', 'ShaderCache',
 ];
 
-function dungLuong(p) {
-  let st;
-  try {
-    st = fs.lstatSync(p);
-  } catch {
-    return 0;
-  }
-  if (!st.isDirectory()) return st.size;
-  return fs.readdirSync(p).reduce((s, x) => s + dungLuong(path.join(p, x)), 0);
-}
-
 /**
  * Dọn cache Chrome trong hồ sơ Trang, tối đa mỗi `moiGio` giờ một lần.
- * Bỏ qua khi Chrome đang mở hồ sơ (có SingletonLock). Trả { daDon, byte }.
+ * Bỏ qua khi Chrome đang mở hồ sơ (SingletonLock của tiến trình còn sống). Trả { daDon, byte }.
+ * Cache web Chrome để ngoài hồ sơ (~/Library/Caches) do don-rac.mjs lo.
  */
 export function donCacheHoSo(ma, { now = Date.now(), moiGio = 24 } = {}) {
   const dir = thuMucHoSo(ma);
   if (!fs.existsSync(dir)) return { daDon: false, byte: 0 };
-  try {
-    fs.lstatSync(path.join(dir, 'SingletonLock'));
-    return { daDon: false, byte: 0 }; // Chrome đang dùng hồ sơ này
-  } catch {}
+  if (chromeDangMo(dir)) return { daDon: false, byte: 0 };
   const dau = path.join(dir, '.don-cache.json');
   try {
     const { luc } = JSON.parse(fs.readFileSync(dau, 'utf8'));
@@ -67,7 +55,8 @@ export async function moTrinhDuyet(ma, { headless = true } = {}) {
     viewport: { width: 1280, height: 860 },
     locale: 'vi-VN',
     timezoneId: 'Asia/Ho_Chi_Minh',
-    args: ['--disable-blink-features=AutomationControlled', '--disable-notifications'],
+    // --disk-cache-size: Chrome tự giữ cache web của mỗi Trang dưới trần, khỏi phải dọn hàng trăm MB mỗi ngày.
+    args: ['--disable-blink-features=AutomationControlled', '--disable-notifications', `--disk-cache-size=${CACHE.tranByte}`],
   });
   const page = ctx.pages()[0] || (await ctx.newPage());
   page.setDefaultTimeout(20_000);
