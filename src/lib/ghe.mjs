@@ -7,6 +7,7 @@ import { goiAI, bocJSON, taoPromptGhe, chuanHoaGhe } from './cham-bai.mjs';
 import { daGhe, chuanHoaNguoi, cauGanDay } from './so-ghi.mjs';
 import { khongGheLai } from './nguon.mjs';
 import { kiemNgoai, ghiNgoai, ghiBuNgoai } from './so-ghe-ngoai.mjs';
+import { theoDoiNguoi } from './theo-doi.mjs';
 
 const TUOI_BAI_TOI_DA = 30; // ngày
 
@@ -85,7 +86,7 @@ export function laLinkNguoi(u) {
   return Boolean(m) && !KHONG_PHAI_NGUOI.has(m[1].toLowerCase());
 }
 
-const CONG_CU = { luotBangTin, kiemBiChan, goiAI, thaCamXuc, binhLuan, layLinkBai, xemVideo, ngu: nguNgauNhien };
+const CONG_CU = { luotBangTin, kiemBiChan, goiAI, thaCamXuc, binhLuan, layLinkBai, xemVideo, theoDoiNguoi, ngu: nguNgauNhien };
 
 /** Ghé một người. Trả 'ghe' | 'bo-qua' | 'loi'. BI_CHAN / SAI_DANH_TINH được ném lên phiên.
  *  Đã làm gì công khai (thả cảm xúc / bấm gửi bình luận) mà sau đó hỏng → vẫn ghi sổ ghé để không ghé lại người này.
@@ -99,7 +100,20 @@ export async function gheMot(phien, nguoi) {
   let b = null;
   let cx = null;
   let cauDaGui = null;
-  const boQua = async (lyDo, { ghiNgoaiBoQua = true } = {}) => {
+  // Người này đang theo dõi Trang (danh sách đọc ở đầu lượt) → bấm "Theo dõi" trên trang của họ. Hỏng thì thôi, không tính lỗi.
+  const theoDoiLai = async () => {
+    const ds = phien.nguoiTheoDoi;
+    if (!nguon.theoDoiLai || !ds || !(ds.has(link) || (khoaKhac && ds.has(khoaKhac)))) return;
+    if (thu) return phien.ghi(`(thử) sẽ theo dõi lại ${nguoi.ten}`);
+    const kq = await Promise.resolve().then(() => cc.theoDoiNguoi(page)).catch((e) => `lỗi: ${e.message}`);
+    if (kq === 'theo-doi') {
+      phien.ghi(`theo dõi lại ${nguoi.ten}`);
+      phien.ghiSo({ loai: 'theo_doi', khoa: khoaKhac || link, khoaKhac: khoaKhac ? link : undefined, tacGia: nguoi.ten, ghiChu: 'người này đang theo dõi Trang' });
+    } else if (kq === 'da-theo-doi') phien.ghi(`đã theo dõi ${nguoi.ten} từ trước`);
+    else phien.ghi(`không theo dõi lại được ${nguoi.ten}: ${kq === 'khong-co-nut' ? 'trang không có nút Theo dõi' : kq === 'khong-ro' ? 'bấm rồi nhưng nút không đổi' : kq}`);
+  };
+  const boQua = async (lyDo, { ghiNgoaiBoQua = true, theoDoi = false } = {}) => {
+    if (theoDoi) await theoDoiLai();
     phien.ghi(`bỏ qua ${nguoi.ten}: ${lyDo}`);
     phien.ghiSo({ loai: 'bo_qua', laNguoi: true, khoa: link, khoaKhac, tacGia: nguoi.ten, ghiChu: lyDo, tu: nguoi.tu });
     if (!thu && ghiNgoaiBoQua) await ghiNgoai(cfg, { loai: 'BOQUA', tenTrang: trang.ten, nguoi: nguoi.ten, profile: link, ghiChu: lyDo });
@@ -132,51 +146,73 @@ export async function gheMot(phien, nguoi) {
         if (ng?.trangThai === 'bo-qua' || ganDay) return await boQua('sổ ghé chung: đã ghé / bỏ qua dưới link khác', { ghiNgoaiBoQua: false });
       }
     }
-    const bai = tatCa
-      .filter((x) => !x.quangCao && x.coNutThich && !x.daThaCamXuc && (x.noiDung || x.coMedia))
-      .filter((x) => x.tuoiNgay == null || x.tuoiNgay <= TUOI_BAI_TOI_DA)
-      .slice(0, 3);
-    if (!bai.length) return await boQua(tatCa.length ? 'không có bài hợp để tương tác' : 'không đọc được bài (trang khoá / riêng tư)', { ghiNgoaiBoQua: false });
+    // Bài-minh: chỉ bài đăng trong baiTrongNgay ngày và phải đọc được ngày; nguồn khác: bài không rõ ngày vẫn xét.
+    const ngayBai = Number(nguon.baiTrongNgay) > 0 ? Number(nguon.baiTrongNgay) : TUOI_BAI_TOI_DA;
+    const canNgay = nguon.loai === 'bai-minh';
+    const hopBai = tatCa.filter((x) => !x.quangCao && x.coNutThich && !x.daThaCamXuc && (x.noiDung || x.coMedia));
+    const bai = hopBai.filter((x) => (x.tuoiNgay == null ? !canNgay : x.tuoiNgay <= ngayBai)).slice(0, 6);
+    if (!bai.length) {
+      if (!tatCa.length) return await boQua('không đọc được bài (trang khoá / riêng tư)', { ghiNgoaiBoQua: false, theoDoi: true });
+      return await boQua(hopBai.length && canNgay ? `không có bài mới trong ${ngayBai} ngày` : 'không có bài hợp để tương tác', { ghiNgoaiBoQua: false, theoDoi: true });
+    }
+    const [it, nhieu] = Array.isArray(nguon.soBaiMoiNguoi) ? nguon.soBaiMoiNguoi.map(Number) : [1, 1];
+    const lo = Number.isFinite(it) && it >= 1 ? Math.floor(it) : 1;
+    const soBai = Math.min(bai.length, ngauNhien(lo, Number.isFinite(nhieu) && nhieu >= lo ? Math.floor(nhieu) : lo));
 
-    const ketQua = chuanHoaGhe(bocJSON(await cc.goiAI(cfg.ai, taoPromptGhe(trang, nguon, nguoi, bai, cauGanDay(trang.ma, 8, so)))), bai);
-    if (ketQua.boQua) return await boQua(ketQua.lyDo);
-    b = bai.find((x) => x.id === ketQua.id);
-    const khoa = khoaBai(b);
-    // Bài chưa có link → rê chuột qua mốc giờ lấy link trước khi ghi sổ (khoá giữ nguyên).
-    const boSungLink = async () => {
-      if (!b.link && !thu) b.link = (await Promise.resolve().then(() => cc.layLinkBai(page, b.id)).catch(() => null)) || null;
-    };
-    const muonBL = Boolean(ketQua.binhLuan) && (thu || conTran(phien, 'binhLuan') > 0);
-    if (!thu && (muonBL || conTran(phien, 'camXuc') > 0)) {
-      // bài có video → xem trước (≤ 3 phút xem hết, dài hơn một đoạn); hỏng thì bỏ qua
-      const xv = await Promise.resolve().then(() => cc.xemVideo(page, b.id, { khoa })).catch(() => null);
-      if (xv) phien.ghi(`${moTaXemVideo(xv)} — ${nguoi.ten}`);
+    const ketQua = chuanHoaGhe(bocJSON(await cc.goiAI(cfg.ai, taoPromptGhe(trang, nguon, nguoi, bai, cauGanDay(trang.ma, 8, so), { toiDa: soBai }))), bai, soBai);
+    if (ketQua.boQua) return await boQua(ketQua.lyDo, { theoDoi: true });
+    const daLam = [];
+    for (let i = 0; i < ketQua.ds.length; i++) {
+      const kq = ketQua.ds[i];
+      const bi = bai.find((x) => x.id === kq.id);
+      const conCX = thu || conTran(phien, 'camXuc') > 0;
+      const muonBL = Boolean(kq.binhLuan) && (thu || conTran(phien, 'binhLuan') > 0);
+      if (i > 0) {
+        if (!conCX && !muonBL) break; // hết trần
+        await cc.ngu(8000, 20000); // lướt sang bài khác của họ
+      }
+      if (i === 0) b = bi;
+      const khoa = khoaBai(bi);
+      // Bài chưa có link → rê chuột qua mốc giờ lấy link trước khi ghi sổ (khoá giữ nguyên).
+      const boSungLink = async () => {
+        if (!bi.link && !thu) bi.link = (await Promise.resolve().then(() => cc.layLinkBai(page, bi.id)).catch(() => null)) || null;
+      };
+      if (!thu && (muonBL || conCX)) {
+        // bài có video → xem trước (≤ 3 phút xem hết, dài hơn một đoạn); hỏng thì bỏ qua
+        const xv = await Promise.resolve().then(() => cc.xemVideo(page, bi.id, { khoa })).catch(() => null);
+        if (xv) phien.ghi(`${moTaXemVideo(xv)} — ${nguoi.ten}`);
+      }
+      let cxBai = null;
+      if (thu) {
+        phien.ghi(`${await cc.thaCamXuc(page, bi.id, kq.camXuc, { thu, khoa })} — ${nguoi.ten}`);
+      } else if (conCX) {
+        await cc.ngu(2000, 5000);
+        cxBai = await cc.thaCamXuc(page, bi.id, kq.camXuc, { khoa });
+        congKhai = true;
+        if (i === 0) cx = cxBai;
+        await boSungLink();
+        phien.ghiSo({ loai: 'cam_xuc', ghe: true, khoa, tacGia: nguoi.ten, camXuc: cxBai, link: bi.link, noiDungBai: (bi.noiDung || '').slice(0, 200) });
+        tom.camXuc++;
+        await cc.ngu(3000, 8000);
+      }
+      if (muonBL) {
+        if (!thu) congKhai = true; // có thể đã bấm gửi dù sau đó báo lỗi
+        await cc.binhLuan(page, bi.id, kq.binhLuan, trang.ten, { thu, khoa });
+        if (!cauDaGui) cauDaGui = kq.binhLuan;
+        await boSungLink();
+        phien.ghiSo({ loai: 'binh_luan', ghe: true, khoa, tacGia: nguoi.ten, link: bi.link, noiDung: kq.binhLuan, noiDungBai: (bi.noiDung || '').slice(0, 200) });
+        if (!thu) tom.binhLuan++;
+      }
+      daLam.push({ bai: bi, camXuc: thu ? kq.camXuc : cxBai, binhLuan: muonBL ? kq.binhLuan : null });
     }
+    await theoDoiLai();
+    await ghiDaGhe(daLam.length > 1 ? `${daLam.length} bài` : '');
+    const moTa = daLam.map((d) => `${d.camXuc || 'không thả (hết trần)'}${d.binhLuan ? `, "${d.binhLuan}"` : ''}`).join('; ');
     if (thu) {
-      phien.ghi(`${await cc.thaCamXuc(page, b.id, ketQua.camXuc, { thu, khoa })} — ${nguoi.ten}`);
-    } else if (conTran(phien, 'camXuc') > 0) {
-      await cc.ngu(2000, 5000);
-      cx = await cc.thaCamXuc(page, b.id, ketQua.camXuc, { khoa });
-      congKhai = true;
-      await boSungLink();
-      phien.ghiSo({ loai: 'cam_xuc', ghe: true, khoa, tacGia: nguoi.ten, camXuc: cx, link: b.link, noiDungBai: (b.noiDung || '').slice(0, 200) });
-      tom.camXuc++;
-      await cc.ngu(3000, 8000);
-    }
-    if (muonBL) {
-      if (!thu) congKhai = true; // có thể đã bấm gửi dù sau đó báo lỗi
-      await cc.binhLuan(page, b.id, ketQua.binhLuan, trang.ten, { thu, khoa });
-      cauDaGui = ketQua.binhLuan;
-      await boSungLink();
-      phien.ghiSo({ loai: 'binh_luan', ghe: true, khoa, tacGia: nguoi.ten, link: b.link, noiDung: ketQua.binhLuan, noiDungBai: (b.noiDung || '').slice(0, 200) });
-      if (!thu) tom.binhLuan++;
-    }
-    await ghiDaGhe();
-    if (thu) {
-      tom.duKien.push({ nguoi: nguoi.ten, link, bai: b.link, camXuc: ketQua.camXuc, binhLuan: ketQua.binhLuan });
-      phien.ghi(`ghé ${nguoi.ten}: ${ketQua.camXuc}${ketQua.binhLuan ? `, "${ketQua.binhLuan}" (gõ thử rồi xoá)` : ''}`);
+      for (const d of daLam) tom.duKien.push({ nguoi: nguoi.ten, link, bai: d.bai.link, camXuc: d.camXuc, binhLuan: d.binhLuan });
+      phien.ghi(`ghé ${nguoi.ten}: ${daLam.length > 1 ? `${daLam.length} bài — ` : ''}${moTa} (gõ thử rồi xoá)`);
     } else {
-      phien.ghi(`ghé ${nguoi.ten}: ${cx || 'không thả (hết trần)'}${muonBL ? `, "${ketQua.binhLuan}"` : ''}`);
+      phien.ghi(`ghé ${nguoi.ten}: ${daLam.length > 1 ? `${daLam.length} bài — ` : ''}${moTa}`);
     }
     return 'ghe';
   } catch (e) {

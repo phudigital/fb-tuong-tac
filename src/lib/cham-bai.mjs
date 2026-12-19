@@ -192,7 +192,8 @@ const MO_TA_NGUON = {
   'bai-minh': () => 'đã bình luận ở bài của chính Trang',
 };
 
-export function taoPromptGhe(trang, nguon, nguoi, bai, ganDay = []) {
+export function taoPromptGhe(trang, nguon, nguoi, bai, ganDay = [], { toiDa = 1 } = {}) {
+  const nhieu = toiDa > 1;
   const ds = bai.map((b) => ({
     id: b.id,
     noi_dung: (b.noiDung || '').slice(0, 600),
@@ -209,7 +210,7 @@ Giọng văn: ${nguon?.giongVan || trang.giongVan || 'tự nhiên, thân thiện
 BỎ QUA CẢ NGƯỜI NÀY ("bo_qua": true) khi: đây là trang bán hàng / shop / dịch vụ / rao vặt / affiliate, trang của doanh nghiệp,
 không có bài nào hợp (toàn bài chia sẻ không chữ, quảng cáo, chính trị, tôn giáo, tang lễ, bệnh tật, tai nạn, nội dung người lớn).
 
-NẾU GHÉ: chọn đúng MỘT bài hợp nhất (ưu tiên bài kể chuyện, ảnh đời thường có caption, chuyện vui).
+NẾU GHÉ: ${nhieu ? `chọn TỪ 1 ĐẾN ${toiDa} bài hợp nhất, mỗi bài một phần tử, bài hợp nhất trước (ưu tiên bài kể chuyện, ảnh đời thường có caption, chuyện vui; ít bài hợp thì chọn ít). Mỗi bài một câu bình luận khác hẳn nhau, nói đúng chi tiết của bài đó.` : 'chọn đúng MỘT bài hợp nhất (ưu tiên bài kể chuyện, ảnh đời thường có caption, chuyện vui).'}
 - "cam_xuc": một trong ${CAM_XUC.map((x) => `"${x}"`).join(', ')} hợp với bài.
 - "binh_luan": null nếu chỉ nên thả cảm xúc; ngược lại câu tiếng Việt có dấu, 20–150 ký tự, nói đúng chi tiết của bài,
   như người thật gõ trên điện thoại, 0–1 icon, không link, không số điện thoại, không hashtag, không nhắc tên hay dịch vụ của Trang,
@@ -219,20 +220,31 @@ ${phanRiengNhom({ quyTac: nguon?.quyTac })}
 BÀI GẦN ĐÂY CỦA NGƯỜI NÀY (JSON):
 ${JSON.stringify(ds, null, 1)}
 
-TRẢ VỀ: chỉ một mảng JSON có đúng một phần tử, không thêm chữ nào khác:
+TRẢ VỀ: chỉ một mảng JSON ${nhieu ? `tối đa ${toiDa} phần tử (bỏ qua thì một phần tử {"bo_qua":true,...})` : 'có đúng một phần tử'}, không thêm chữ nào khác:
 [{"bo_qua":false,"ly_do":"ngắn","id":"...","cam_xuc":"Thích","binh_luan":"... hoặc null"}]`;
 }
 
-/** Chuẩn hoá kết quả AI khi ghé: {id|null, camXuc, binhLuan|null, boQua, lyDo, loiCau}. */
-export function chuanHoaGhe(ketQua, bai) {
-  const k = Array.isArray(ketQua) ? ketQua[0] : ketQua;
+/** Chuẩn hoá kết quả AI khi ghé: {id|null, camXuc, binhLuan|null, boQua, lyDo, loiCau, ds}.
+ *  ds: các bài được chọn (tối đa toiDa, bỏ id lạ / trùng), mỗi bài {id, camXuc, binhLuan, loiCau}; phần tử đầu = kết quả chính. */
+export function chuanHoaGhe(ketQua, bai, toiDa = 1) {
+  const mang = Array.isArray(ketQua) ? ketQua : [ketQua];
+  const k = mang[0];
   const lyDo = String(k?.ly_do || '').slice(0, 200);
   const coId = new Set(bai.map((b) => b.id));
-  if (!k || k.bo_qua === true) return { id: null, camXuc: null, binhLuan: null, boQua: true, lyDo: lyDo || 'AI bỏ qua', loiCau: null };
-  if (!coId.has(String(k.id))) return { id: null, camXuc: null, binhLuan: null, boQua: true, lyDo: `AI chọn bài lạ "${k.id}"`, loiCau: null };
-  const camXuc = CAM_XUC.includes(k.cam_xuc) ? k.cam_xuc : 'Thích';
-  let binhLuan = typeof k.binh_luan === 'string' ? k.binh_luan.replace(/\s+/g, ' ').trim().replace(/^["'“]+|["'”]+$/g, '') : null;
-  const loiCau = binhLuan ? kiemCau(binhLuan) : null;
-  if (loiCau) binhLuan = null;
-  return { id: String(k.id), camXuc, binhLuan, boQua: false, lyDo, loiCau };
+  if (!k || k.bo_qua === true) return { id: null, camXuc: null, binhLuan: null, boQua: true, lyDo: lyDo || 'AI bỏ qua', loiCau: null, ds: [] };
+  const motBai = (x) => {
+    const camXuc = CAM_XUC.includes(x.cam_xuc) ? x.cam_xuc : 'Thích';
+    let binhLuan = typeof x.binh_luan === 'string' ? x.binh_luan.replace(/\s+/g, ' ').trim().replace(/^["'“]+|["'”]+$/g, '') : null;
+    const loiCau = binhLuan ? kiemCau(binhLuan) : null;
+    if (loiCau) binhLuan = null;
+    return { id: String(x.id), camXuc, binhLuan, loiCau };
+  };
+  const ds = [];
+  for (const x of mang) {
+    if (ds.length >= Math.max(1, toiDa)) break;
+    if (!x || x.bo_qua === true || !coId.has(String(x.id)) || ds.some((d) => d.id === String(x.id))) continue;
+    ds.push(motBai(x));
+  }
+  if (!ds.length) return { id: null, camXuc: null, binhLuan: null, boQua: true, lyDo: `AI chọn bài lạ "${k.id}"`, loiCau: null, ds: [] };
+  return { ...ds[0], boQua: false, lyDo, ds };
 }

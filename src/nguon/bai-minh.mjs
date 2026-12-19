@@ -3,6 +3,7 @@
 import { luotBangTin, khoaBai, dungBai } from '../lib/bang-tin.mjs';
 import { docNguoiBinhLuan } from '../lib/binh-luan.mjs';
 import { gheNhieu } from '../lib/ghe.mjs';
+import { dsTheoDoiTrang, theoDoiBu } from '../lib/theo-doi.mjs';
 import { nguNgauNhien } from '../lib/chung.mjs';
 
 export async function chay(phien) {
@@ -24,5 +25,9 @@ export async function chay(phien) {
     for (const n of hop) ds.push({ ten: n.ten, link: n.link, tu: `bài của Trang ${b.link || ''}`.trim(), binhLuanCuaHo: n.noiDung });
     await nguNgauNhien(1500, 3500);
   }
+  // Theo dõi lại người đã theo dõi Trang: đọc danh sách người theo dõi (mỗi ngày một lần) trước khi ghé.
+  if (nguon.theoDoiLai) phien.nguoiTheoDoi = await dsTheoDoiTrang(phien);
   await gheNhieu(phien, ds);
+  // Người đã ghé từ trước khi có tính năng này: theo dõi bù vài người mỗi lượt.
+  if (nguon.theoDoiLai) await theoDoiBu(phien);
 }

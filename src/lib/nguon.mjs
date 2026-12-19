@@ -20,6 +20,7 @@ const MAC_DINH = {
     chiBinhLuan: false, tuongTacCheo: false, kichBan: [], quyTac: '',
     baiToiDaNgay: 3,
     gheTuBai: { soBai: 4, nguoiMoiBai: 5 },
+    baiTrongNgay: 30, soBaiMoiNguoi: [1, 1],
   }),
   'nhom-feed': () => ({
     ten: 'Feed nhóm',
@@ -34,6 +35,9 @@ const MAC_DINH = {
     soBai: 10,
     moiLuot: { ghe: 4 }, moiNgay: { ghe: 8 },
     chiNguoiTrongNgay: 7,
+    baiTrongNgay: 15, // chỉ tương tác bài đăng trong 15 ngày; không có bài mới thì bỏ qua người đó
+    soBaiMoiNguoi: [1, 3], // tương tác ngẫu nhiên 1–3 bài mỗi người
+    theoDoiLai: true, // người đã theo dõi Trang → Trang theo dõi lại
   }),
 };
 

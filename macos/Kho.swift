@@ -248,6 +248,7 @@ struct HanhDong: Codable, Identifiable, Hashable {
         case "binh_luan": return "Bình luận"
         case "ghe": return "Ghé"
         case "bo_qua": return "Bỏ qua"
+        case "theo_doi": return "Theo dõi lại"
         case "loi": return "Lỗi"
         default: return loai
         }
