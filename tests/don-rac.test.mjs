@@ -274,6 +274,9 @@ test('ghiKetQua: dòng nhật ký có cả cảnh báo', async () => {
   ghiKetQua({ truoc: 3 * 2 ** 20, sau: 2 ** 20, chiTiet: ['a'], tomTat: [], canhBao: ['Hồ sơ của Trang đã gỡ: fb-zz (5 MB) — xoá tay nếu không dùng nữa'] }, 'dọn thử');
   const dong = fs.readFileSync(path.join(DATA, 'chay.log'), 'utf8').trim().split('\n').at(-1);
   assert.match(dong, /\[don-rac\] dọn thử: 3\.0 MB → 1\.0 MB \(a\) \| Hồ sơ của Trang đã gỡ: fb-zz/);
+  ghiKetQua({ truoc: 3 * 2 ** 20, sau: 2 ** 20, chiTiet: ['a'], tomTat: ['Cache Chrome: 2.0 MB → 0.0 MB', 'Thư mục tạm hệ thống: 1.0 MB → 1.0 MB'], canhBao: [] }, 'dọn thử');
+  const dong2 = fs.readFileSync(path.join(DATA, 'chay.log'), 'utf8').trim().split('\n').at(-1);
+  assert.match(dong2, /\[don-rac\] dọn thử: 3\.0 MB → 1\.0 MB — Cache Chrome: 2\.0 MB → 0\.0 MB; Thư mục tạm hệ thống: 1\.0 MB → 1\.0 MB \(a\)$/);
 });
 
 test('donKhiOThap: ổ thấp nhưng không còn cache để xoá → không ghi dòng nhật ký (tránh lặp mỗi giờ)', () => {
@@ -329,4 +332,32 @@ test('donDep: một phần lỗi không ném ra vòng lịch và không chặn p
   assert.deepEqual(goi, ['chrome', 'moiNgay']);
   assert.equal(zalo[0][0], undefined);
   assert.match(zalo[0][1], /^Ổ đĩa chỉ còn 1\.0 GB/);
+});
+
+// ---- Sửa sau rà soát: tệp mốc không ghi được (ổ đầy) ----
+test('donKhiOThap: không ghi được tệp mốc → vẫn trả kết quả để báo, vẫn giãn một giờ', () => {
+  const m = mayApLuc();
+  fs.mkdirSync(path.join(m.data, '.don-rac.json')); // thư mục chắn chỗ → mọi lần ghi tệp mốc đều lỗi
+  const o = { data: m.data, home: m.home, oTrong: () => GB };
+  assert.equal(donKhiOThap({ now: NOW, ...o }).canBao, true);
+  m.nap();
+  assert.equal(donKhiOThap({ now: new Date(+NOW + 30 * 60_000), ...o }), null);
+  assert.equal(fs.existsSync(path.join(m.ngoai, 'f_1')), true, 'chưa đủ một giờ thì chưa xoá lại');
+  assert.ok(donKhiOThap({ now: new Date(+NOW + 61 * 60_000), ...o }));
+  assert.deepEqual(fs.readdirSync(m.data).filter((t) => t.endsWith('.tmp')), [], 'không để lại tệp ghi dở');
+});
+
+test('donRacMoiNgay: không ghi được tệp mốc → vẫn dọn, không lặp lại mỗi vòng; ghi lại được thì thôi nhớ tạm', () => {
+  const f = path.join(DATA, '.don-rac.json');
+  fs.rmSync(f, { recursive: true, force: true });
+  fs.mkdirSync(f);
+  const t = new Date(+NOW + 100 * 86_400_000);
+  try {
+    assert.ok(donRacMoiNgay({ now: t, ...GIA }));
+    assert.equal(donRacMoiNgay({ now: new Date(+t + 60_000), ...GIA }), null);
+  } finally {
+    fs.rmSync(f, { recursive: true, force: true });
+  }
+  assert.ok(donRacMoiNgay({ now: new Date(+t + 25 * 3600_000), ...GIA }));
+  assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).luc, new Date(+t + 25 * 3600_000).toISOString());
 });

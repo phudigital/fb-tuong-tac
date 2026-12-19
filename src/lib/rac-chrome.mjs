@@ -81,7 +81,12 @@ export function gocCacheNgoai({ data = DATA, home = os.homedir() } = {}) {
   if (!that.startsWith(goc)) return null;
   const duoi = that.slice(goc.length);
   if (!duoi || duoi.split(path.sep).includes('..')) return null;
-  return path.join(nha, 'Library', 'Caches', duoi);
+  const ngoai = path.join(nha, 'Library', 'Caches', duoi);
+  // Chỗ cache ngoài mà trỏ (symlink) vào chính thư mục dữ liệu, hoặc lồng nhau với nó → xoá "cache" có thể thành xoá hồ sơ: coi như không có.
+  const ngoaiThat = duongThat(ngoai);
+  const long = (cha, con) => con === cha || con.startsWith(cha + path.sep);
+  if (long(that, ngoaiThat) || long(ngoaiThat, that)) return null;
+  return ngoai;
 }
 
 /** Mọi thư mục cache web của một Trang: trong hồ sơ, và phần Chrome để dưới ~/Library/Caches. */

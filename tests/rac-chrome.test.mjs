@@ -272,3 +272,17 @@ test('donChromeMoCoi: ps lỗi hoặc dừng tiến trình lỗi → không ném
   assert.deepEqual(await donChromeMoCoi({ data: DL, ps: hong, giet: hong, dangChay: () => null, cho: 1 }), []);
   assert.equal((await donChromeMoCoi({ data: DL, ps: () => HAI_MO_COI, giet: hong, dangChay: () => null, cho: 1 })).length, 2);
 });
+
+// ---- Sửa sau rà soát ----
+test('Library/Caches/<app> trỏ ngược vào thư mục dữ liệu → không coi là chỗ cache ngoài, hồ sơ của Trang đã gỡ còn nguyên', async () => {
+  const { donCacheWeb } = await import('../src/lib/rac-chrome.mjs');
+  const m = may();
+  fs.mkdirSync(path.join(m.data, 'ho-so', 'fb-cu', 'Default'), { recursive: true });
+  fs.writeFileSync(path.join(m.data, 'ho-so', 'fb-cu', 'Default', 'Cookies'), 'cookie');
+  fs.mkdirSync(path.join(m.data, 'ho-so', 'fb-a', 'Default'), { recursive: true });
+  fs.mkdirSync(path.dirname(m.ngoai), { recursive: true });
+  fs.symlinkSync(m.data, m.ngoai);
+  assert.equal(gocCacheNgoai({ data: m.data, home: m.home }), null);
+  donCacheWeb({ data: m.data, home: m.home, dsMa: ['fb-a'], sach: true, dangMo: () => false });
+  assert.equal(fs.readFileSync(path.join(m.data, 'ho-so', 'fb-cu', 'Default', 'Cookies'), 'utf8'), 'cookie');
+});

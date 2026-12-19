@@ -260,14 +260,30 @@ export function donTamHeThong({ tmp = os.tmpdir(), now = new Date() } = {}) {
 // Mốc các lần dọn: { luc: lần dọn hằng ngày, apLuc: lần dọn vì ổ thấp }.
 const tepDau = (data) => path.join(data, '.don-rac.json');
 function docDau(data) {
+  let o = {};
   try {
-    const o = JSON.parse(fs.readFileSync(tepDau(data), 'utf8'));
-    return o && typeof o === 'object' ? o : {};
+    const doc = JSON.parse(fs.readFileSync(tepDau(data), 'utf8'));
+    if (doc && typeof doc === 'object') o = doc;
+  } catch {}
+  return { ...o, ...DAU_NHO.get(data) };
+}
+// Ghi mốc không bao giờ ném lỗi: ổ đầy không ghi được thì nhớ tạm trong bộ nhớ (tiến trình dịch vụ sống lâu),
+// để việc dọn vẫn chạy và vẫn giãn đúng nhịp thay vì lỗi / lặp lại mỗi vòng. Ghi qua tệp tạm rồi đổi tên: không làm hỏng mốc cũ.
+const DAU_NHO = new Map();
+function ghiDau(data, them) {
+  const moi = { ...docDau(data), ...them };
+  const tam = `${tepDau(data)}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tam, JSON.stringify(moi));
+    fs.renameSync(tam, tepDau(data));
+    DAU_NHO.delete(data);
   } catch {
-    return {};
+    try {
+      fs.rmSync(tam, { force: true });
+    } catch {}
+    DAU_NHO.set(data, moi);
   }
 }
-const ghiDau = (data, them) => fs.writeFileSync(tepDau(data), JSON.stringify({ ...docDau(data), ...them }));
 
 /** Byte còn trống của ổ chứa thư mục. */
 export function oTrong(dir = DATA) {
@@ -316,7 +332,8 @@ export function donKhiOThap({ now = new Date(), data = DATA, home, oTrong: doO =
 export function ghiKetQua(kq, nguon = 'tự động') {
   const mb = (n) => (n / 1048576).toFixed(1);
   const canhBao = kq.canhBao?.length ? ` | ${kq.canhBao.join('; ')}` : '';
-  ghi(`[don-rac] ${nguon}: ${mb(kq.truoc)} MB → ${mb(kq.sau)} MB${kq.chiTiet.length ? ` (${kq.chiTiet.join('; ')})` : ' (không có gì để dọn)'}${canhBao}`);
+  const tomTat = kq.tomTat?.length ? ` — ${kq.tomTat.join('; ')}` : '';
+  ghi(`[don-rac] ${nguon}: ${mb(kq.truoc)} MB → ${mb(kq.sau)} MB${tomTat}${kq.chiTiet.length ? ` (${kq.chiTiet.join('; ')})` : ' (không có gì để dọn)'}${canhBao}`);
 }
 
 /** Dọn tự động, tối đa mỗi 24 giờ một lần (dịch vụ lịch gọi mỗi vòng). Trả kết quả hoặc null nếu chưa tới hạn. */

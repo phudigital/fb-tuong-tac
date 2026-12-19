@@ -77,7 +77,14 @@ test('dịch vụ lịch khởi động và chạy được vòng nhịp đầu 
   const path = await import('node:path');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xkfb-dichvu-'));
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ zalo: false, gioHoatDong: { batDau: '00:00', ketThuc: '23:59' }, trang: [] }));
-  const p = spawn(process.execPath, [(await import('node:url')).fileURLToPath(new URL('../src/lich.mjs', import.meta.url))], { env: { ...process.env, XKFB_DATA: dir } });
+  // Canh: dịch vụ chạy trong test không được dọn thư mục tạm thật của máy (việc dọn chạy ngay vòng đầu).
+  const canh = fs.mkdtempSync(path.join(os.tmpdir(), 'xkfb-canh-'));
+  const haiNgayTruoc = new Date(Date.now() - 2 * 86_400_000);
+  fs.utimesSync(canh, haiNgayTruoc, haiNgayTruoc);
+  const nha = path.join(dir, 'nha'), tam = path.join(dir, 'tam'); // HOME và thư mục tạm giả cho dịch vụ
+  fs.mkdirSync(nha);
+  fs.mkdirSync(tam);
+  const p = spawn(process.execPath, [(await import('node:url')).fileURLToPath(new URL('../src/lich.mjs', import.meta.url))], { env: { ...process.env, XKFB_DATA: dir, HOME: nha, TMPDIR: tam } });
   let ra = '';
   p.stdout.on('data', (d) => (ra += d));
   p.stderr.on('data', (d) => (ra += d));
@@ -85,6 +92,9 @@ test('dịch vụ lịch khởi động và chạy được vòng nhịp đầu 
   await new Promise((r) => setTimeout(r, 1500)); // vòng đầu (dọn rác, đọc cấu hình, tính nhịp) chạy ngay sau dòng bắt đầu
   p.kill();
   fs.rmSync(dir, { recursive: true, force: true });
+  const canhCon = fs.existsSync(canh);
+  fs.rmSync(canh, { recursive: true, force: true });
+  assert.equal(canhCon, true, 'dịch vụ trong test đã dọn thư mục tạm thật');
   assert.match(ra, /\[lich\] bắt đầu/);
   assert.doesNotMatch(ra, /lỗi|Error/);
 });
