@@ -95,3 +95,107 @@ test('chromeDangMo: tên máy có gạch nối vẫn đọc đúng pid ở cuố
   assert.equal(chromeDangMo(hoSoCoKhoa(`MacBook-Pro-cua-Phu.local-${process.pid}`)), true);
   assert.equal(chromeDangMo(hoSoCoKhoa('MacBook-Pro-cua-Phu.local-2147483646')), false);
 });
+
+// ---- Dọn cache web ----
+const { donCacheWeb, kichThuocCacheWeb, hoSoMoCoi } = await import('../src/lib/rac-chrome.mjs');
+const MB = 2 ** 20;
+
+/** Tệp thưa: báo kích thước lớn nhưng không tốn ổ thật. */
+function thua(p, mb) {
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, '');
+  fs.truncateSync(p, mb * MB);
+  return p;
+}
+
+/** Một Trang có hồ sơ (cookie + cache nhỏ trong hồ sơ) và cache web ngoài hồ sơ. */
+function trang(m, ma, { cacheMB = 400, codeMB = 100 } = {}) {
+  const hs = path.join(m.data, 'ho-so', ma);
+  thua(path.join(hs, 'Default', 'Cookies'), 1);
+  thua(path.join(hs, 'Default', 'Cache', 'trong'), 1);
+  const ng = path.join(m.ngoai, 'ho-so', ma);
+  thua(path.join(ng, 'Default', 'Cache', 'Cache_Data', 'f_1'), cacheMB);
+  thua(path.join(ng, 'Default', 'Code Cache', 'js', 'a'), codeMB);
+  return { hs, ng };
+}
+const co = (...p) => fs.existsSync(path.join(...p));
+
+test('donCacheWeb: thư mục cache vượt 300 MB bị xoá, thư mục còn trong ngân sách thì giữ', () => {
+  const m = may();
+  const t = trang(m, 'fb-a');
+  const kq = donCacheWeb({ data: m.data, home: m.home, dsMa: ['fb-a'] });
+  assert.equal(co(t.ng, 'Default', 'Cache'), false);
+  assert.equal(co(t.ng, 'Default', 'Code Cache', 'js', 'a'), true);
+  assert.equal(co(t.hs, 'Default', 'Cache', 'trong'), true);
+  assert.equal(kq.byte, 400 * MB);
+  assert.match(kq.chiTiet.join('\n'), /fb-a.*400 MB/);
+});
+
+test('donCacheWeb: sach → xoá mọi cache web, giữ cookie', () => {
+  const m = may();
+  const t = trang(m, 'fb-a');
+  const kq = donCacheWeb({ data: m.data, home: m.home, dsMa: ['fb-a'], sach: true });
+  assert.equal(co(t.ng, 'Default', 'Cache'), false);
+  assert.equal(co(t.ng, 'Default', 'Code Cache'), false);
+  assert.equal(co(t.hs, 'Default', 'Cache'), false);
+  assert.equal(co(t.hs, 'Default', 'Cookies'), true);
+  assert.equal(kq.byte, 501 * MB);
+});
+
+test('donCacheWeb: Trang đang mở Chrome thì không đụng, kể cả khi sach', () => {
+  const m = may();
+  const t = trang(m, 'fb-a');
+  const kq = donCacheWeb({ data: m.data, home: m.home, dsMa: ['fb-a'], sach: true, dangMo: () => true });
+  assert.equal(co(t.ng, 'Default', 'Cache', 'Cache_Data', 'f_1'), true);
+  assert.equal(co(t.hs, 'Default', 'Cache', 'trong'), true);
+  assert.deepEqual({ byte: kq.byte, boQua: kq.boQua }, { byte: 0, boQua: 1 });
+});
+
+test('donCacheWeb: cache của Trang đã gỡ khỏi cấu hình bị xoá, hồ sơ (đăng nhập) của nó thì giữ', () => {
+  const m = may();
+  trang(m, 'fb-a', { cacheMB: 10, codeMB: 10 });
+  const cu = trang(m, 'fb-cu', { cacheMB: 10, codeMB: 10 });
+  const kq = donCacheWeb({ data: m.data, home: m.home, dsMa: ['fb-a'] });
+  assert.equal(co(cu.ng), false);
+  assert.equal(co(cu.hs, 'Default', 'Cookies'), true);
+  assert.equal(co(cu.hs, 'Default', 'Cache', 'trong'), true);
+  assert.equal(kq.byte, 20 * MB);
+  assert.match(kq.chiTiet.join('\n'), /đã gỡ.*fb-cu/);
+});
+
+test('donCacheWeb: không biết danh sách Trang (cấu hình hỏng / trống) → không coi Trang nào là đã gỡ', () => {
+  for (const dsMa of [null, []]) {
+    const m = may();
+    const cu = trang(m, 'fb-cu', { cacheMB: 10, codeMB: 10 });
+    const kq = donCacheWeb({ data: m.data, home: m.home, dsMa });
+    assert.equal(co(cu.ng, 'Default', 'Cache', 'Cache_Data', 'f_1'), true);
+    assert.equal(kq.byte, 0);
+  }
+});
+
+test('donCacheWeb: Trang đã gỡ nhưng Chrome đang mở hồ sơ đó → không đụng', () => {
+  const m = may();
+  const cu = trang(m, 'fb-cu', { cacheMB: 10, codeMB: 10 });
+  donCacheWeb({ data: m.data, home: m.home, dsMa: ['fb-a'], dangMo: () => true });
+  assert.equal(co(cu.ng, 'Default', 'Cache', 'Cache_Data', 'f_1'), true);
+});
+
+test('donCacheWeb: chưa có hồ sơ / cache nào → không lỗi', () => {
+  const m = may();
+  assert.deepEqual(donCacheWeb({ data: m.data, home: m.home, dsMa: ['fb-a'] }), { byte: 0, chiTiet: [], boQua: 0 });
+});
+
+test('kichThuocCacheWeb: cộng cache trong hồ sơ và ngoài hồ sơ, không tính cookie', () => {
+  const m = may();
+  trang(m, 'fb-a', { cacheMB: 30, codeMB: 20 });
+  assert.equal(kichThuocCacheWeb({ data: m.data, home: m.home }), 51 * MB);
+});
+
+test('hoSoMoCoi: hồ sơ không còn trong cấu hình → báo kèm dung lượng; không biết cấu hình → rỗng', () => {
+  const m = may();
+  trang(m, 'fb-a');
+  trang(m, 'fb-cu');
+  assert.deepEqual(hoSoMoCoi({ data: m.data, dsMa: ['fb-a'] }), [{ ma: 'fb-cu', byte: 2 * MB }]);
+  assert.deepEqual(hoSoMoCoi({ data: m.data, dsMa: null }), []);
+  assert.deepEqual(hoSoMoCoi({ data: m.data, dsMa: [] }), []);
+});

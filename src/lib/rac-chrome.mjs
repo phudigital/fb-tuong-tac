@@ -89,3 +89,69 @@ export function noiCache(ma, { data = DATA, home = os.homedir() } = {}) {
   if (ngoai) ds.push(...CACHE_WEB.map((r) => path.join(ngoai, 'ho-so', ma, r)));
   return ds;
 }
+
+const dsThuMuc = (dir) => {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+  } catch {
+    return [];
+  }
+};
+const mb = (n) => `${Math.round(n / 1048576)} MB`;
+
+/** Xoá một thư mục, trả số byte thật sự bớt được (xoá dở vì lỗi quyền thì chỉ tính phần đã mất). */
+function xoa(p) {
+  const truoc = dungLuong(p);
+  try {
+    fs.rmSync(p, { recursive: true, force: true });
+  } catch {}
+  return truoc - dungLuong(p);
+}
+
+/**
+ * Dọn cache web của mọi Trang. Trả { byte, chiTiet, boQua } (boQua = số hồ sơ đang mở Chrome nên không đụng).
+ *  - Hồ sơ đang mở Chrome: không đụng gì.
+ *  - Trang không còn trong cấu hình (`dsMa` có ít nhất một mã và không chứa nó): xoá cả phần cache ngoài hồ sơ;
+ *    hồ sơ (đăng nhập) thì giữ. `dsMa` null / rỗng = không biết → không coi Trang nào là đã gỡ.
+ *  - Còn lại: xoá thư mục cache nào vượt ngân sách; `sach` thì xoá hết (dùng khi ổ thấp).
+ */
+export function donCacheWeb({ data = DATA, home = os.homedir(), dsMa = null, sach = false, dangMo = chromeDangMo } = {}) {
+  const ngoai = gocCacheNgoai({ data, home });
+  const ds = [...new Set([...dsThuMuc(path.join(data, 'ho-so')), ...(ngoai ? dsThuMuc(path.join(ngoai, 'ho-so')) : [])])].sort();
+  const biet = Array.isArray(dsMa) && dsMa.length > 0;
+  const kq = { byte: 0, chiTiet: [], boQua: 0 };
+  for (const ma of ds) {
+    if (dangMo(path.join(data, 'ho-so', ma))) {
+      kq.boQua++;
+      continue;
+    }
+    if (biet && !dsMa.includes(ma)) {
+      const n = ngoai ? xoa(path.join(ngoai, 'ho-so', ma)) : 0;
+      if (n) (kq.byte += n), kq.chiTiet.push(`cache của Trang đã gỡ ${ma}: xoá ${mb(n)}`);
+      continue;
+    }
+    let n = 0;
+    for (const p of noiCache(ma, { data, home })) {
+      if (sach || dungLuong(p) > CACHE.nganSachByte) n += xoa(p);
+    }
+    if (n) (kq.byte += n), kq.chiTiet.push(`cache Chrome ${ma}: xoá ${mb(n)}`);
+  }
+  return kq;
+}
+
+/** Tổng byte cache web: mọi thứ Chrome để dưới ~/Library/Caches cho các Trang, cộng cache web còn trong hồ sơ. */
+export function kichThuocCacheWeb({ data = DATA, home = os.homedir() } = {}) {
+  const ngoai = gocCacheNgoai({ data, home });
+  let tong = ngoai ? dungLuong(path.join(ngoai, 'ho-so')) : 0;
+  for (const ma of dsThuMuc(path.join(data, 'ho-so'))) for (const r of CACHE_WEB) tong += dungLuong(path.join(data, 'ho-so', ma, r));
+  return tong;
+}
+
+/** Hồ sơ của Trang không còn trong cấu hình: chỉ liệt kê (có đăng nhập bên trong — người dùng tự quyết xoá). */
+export function hoSoMoCoi({ data = DATA, dsMa = null } = {}) {
+  if (!Array.isArray(dsMa) || !dsMa.length) return [];
+  return dsThuMuc(path.join(data, 'ho-so'))
+    .filter((ma) => !dsMa.includes(ma))
+    .sort()
+    .map((ma) => ({ ma, byte: dungLuong(path.join(data, 'ho-so', ma)) }));
+}

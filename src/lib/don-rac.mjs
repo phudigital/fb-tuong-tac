@@ -5,8 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DATA, ghi } from './chung.mjs';
 import { khongGheLai } from './nguon.mjs';
+import { donCacheWeb } from './rac-chrome.mjs';
 
 export const GIU = { nhatKyNgay: 30, soGhiNgay: 60, tamNgay: 14, loiNgay: 7, logByte: 1_048_576 };
+// Ổ thấp: dưới `thapByte` thì xoá sạch cache web Chrome (tối đa mỗi `moiGio` giờ một lần); dọn xong vẫn dưới `baoByte` thì báo người.
+export const O_DIA = { thapByte: 5 * 2 ** 30, baoByte: 2 * 2 ** 30, moiGio: 1 };
 const NGAY = 86400_000;
 const LOG_DICH_VU = /-(out|err)\.log$/;
 const TEP_NGAY_NHIP = /^(\d{4}-\d{2}-\d{2}).*\.json$/;
@@ -180,7 +183,60 @@ export function donRac({ now = new Date(), data = DATA } = {}) {
   return { truoc, sau: kichThuoc(data, BO_QUA), chiTiet };
 }
 
-const DAU = () => path.join(DATA, '.don-rac.json');
+// Mốc các lần dọn: { luc: lần dọn hằng ngày, apLuc: lần dọn vì ổ thấp }.
+const tepDau = (data) => path.join(data, '.don-rac.json');
+function docDau(data) {
+  try {
+    const o = JSON.parse(fs.readFileSync(tepDau(data), 'utf8'));
+    return o && typeof o === 'object' ? o : {};
+  } catch {
+    return {};
+  }
+}
+const ghiDau = (data, them) => fs.writeFileSync(tepDau(data), JSON.stringify({ ...docDau(data), ...them }));
+
+/** Byte còn trống của ổ chứa thư mục. */
+export function oTrong(dir = DATA) {
+  const s = fs.statfsSync(dir);
+  return Number(s.bavail) * Number(s.bsize);
+}
+
+/** Mã các Trang trong cấu hình; không đọc được → null (không biết — đừng coi Trang nào là đã gỡ). */
+export function dsMaCauHinh(data = DATA) {
+  try {
+    const { trang } = JSON.parse(fs.readFileSync(path.join(data, 'config.json'), 'utf8'));
+    return Array.isArray(trang) ? trang.map((t) => t?.ma).filter((m) => typeof m === 'string' && m) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Ổ thấp (< O_DIA.thapByte): xoá sạch cache web Chrome của mọi Trang không mở Chrome, tối đa mỗi giờ một lần.
+ * Trả null khi ổ còn đủ / vừa dọn / không đo được ổ / mọi Trang đang mở Chrome (vòng sau thử lại).
+ * Ngược lại { truoc, sau, byte, canBao } — canBao: dọn xong ổ vẫn dưới O_DIA.baoByte.
+ */
+export function donKhiOThap({ now = new Date(), data = DATA, home, oTrong: doO = oTrong, dangMo } = {}) {
+  let truoc;
+  try {
+    truoc = doO(data);
+  } catch {
+    return null;
+  }
+  if (!(truoc < O_DIA.thapByte)) return null;
+  const cach = now - Date.parse(docDau(data).apLuc);
+  if (cach >= 0 && cach < O_DIA.moiGio * 3600_000) return null;
+  const kq = donCacheWeb({ data, home, dsMa: dsMaCauHinh(data), sach: true, dangMo });
+  if (!kq.byte && kq.boQua) return null;
+  ghiDau(data, { apLuc: now.toISOString() });
+  let sau = truoc;
+  try {
+    sau = doO(data);
+  } catch {}
+  const gb = (n) => (n / 2 ** 30).toFixed(1);
+  ghi(`[don-rac] ổ thấp: còn ${gb(truoc)} GB → xoá ${Math.round(kq.byte / 1048576)} MB cache Chrome → còn ${gb(sau)} GB`);
+  return { truoc, sau, byte: kq.byte, canBao: sau < O_DIA.baoByte };
+}
 
 /** Ghi một dòng [don-rac] tóm tắt kết quả vào nhật ký. */
 export function ghiKetQua(kq, nguon = 'tự động') {
@@ -191,10 +247,10 @@ export function ghiKetQua(kq, nguon = 'tự động') {
 /** Dọn tự động, tối đa mỗi 24 giờ một lần (dịch vụ lịch gọi mỗi vòng). Trả kết quả hoặc null nếu chưa tới hạn. */
 export function donRacMoiNgay({ now = new Date() } = {}) {
   try {
-    const luc = Date.parse(JSON.parse(fs.readFileSync(DAU(), 'utf8')).luc);
+    const luc = Date.parse(docDau(DATA).luc);
     if (now - luc >= 0 && now - luc < NGAY) return null;
   } catch {}
-  fs.writeFileSync(DAU(), JSON.stringify({ luc: now.toISOString() }));
+  ghiDau(DATA, { luc: now.toISOString() });
   const kq = donRac({ now });
   ghiKetQua(kq);
   return kq;

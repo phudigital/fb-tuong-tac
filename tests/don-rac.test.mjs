@@ -111,3 +111,85 @@ test('donRac: sổ ghi giữ đủ cho "không ghé lại" dài nhất trong c�
   assert.equal(fs.readFileSync(path.join(DATA, 'so-ghi.jsonl'), 'utf8'), `${giu}\n`);
   tao('config.json', '{"trang":[]}');
 });
+
+// ---- Ổ thấp: dọn sạch cache web Chrome ----
+const { donKhiOThap, dsMaCauHinh, oTrong, O_DIA } = await import('../src/lib/don-rac.mjs');
+const GB = 2 ** 30;
+let sttMay = 0;
+
+/** Một "máy" giả có một Trang với 50 MB cache web ngoài hồ sơ (tệp thưa, không tốn ổ). */
+function mayApLuc() {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), `xkfb-donrac-nha${++sttMay}-`));
+  const data = path.join(home, 'Library', 'Application Support', 'XK');
+  const ngoai = path.join(fs.realpathSync(home), 'Library', 'Caches', 'XK', 'ho-so', 'fb-a', 'Default', 'Cache');
+  fs.mkdirSync(path.join(data, 'ho-so', 'fb-a', 'Default'), { recursive: true });
+  fs.writeFileSync(path.join(data, 'ho-so', 'fb-a', 'Default', 'Cookies'), 'cookie');
+  fs.writeFileSync(path.join(data, 'config.json'), JSON.stringify({ trang: [{ ma: 'fb-a' }] }));
+  const nap = () => {
+    fs.mkdirSync(ngoai, { recursive: true });
+    fs.writeFileSync(path.join(ngoai, 'f_1'), '');
+    fs.truncateSync(path.join(ngoai, 'f_1'), 50 * 2 ** 20);
+  };
+  nap();
+  return { home, data, ngoai, nap };
+}
+
+test('O_DIA: ổ thấp dưới 5 GB, báo dưới 2 GB, dọn tối đa mỗi giờ một lần', () => {
+  assert.deepEqual(O_DIA, { thapByte: 5 * GB, baoByte: 2 * GB, moiGio: 1 });
+});
+
+test('oTrong: trả số byte trống của ổ chứa thư mục', () => {
+  assert.ok(oTrong(DATA) > 0);
+});
+
+test('dsMaCauHinh: mã các Trang; cấu hình thiếu / hỏng → null', () => {
+  const m = mayApLuc();
+  assert.deepEqual(dsMaCauHinh(m.data), ['fb-a']);
+  fs.writeFileSync(path.join(m.data, 'config.json'), '{hỏng');
+  assert.equal(dsMaCauHinh(m.data), null);
+  fs.rmSync(path.join(m.data, 'config.json'));
+  assert.equal(dsMaCauHinh(m.data), null);
+});
+
+test('donKhiOThap: ổ còn từ 5 GB trở lên → không làm gì', () => {
+  const m = mayApLuc();
+  assert.equal(donKhiOThap({ now: NOW, data: m.data, home: m.home, oTrong: () => 6 * GB }), null);
+  assert.equal(fs.existsSync(path.join(m.ngoai, 'f_1')), true);
+});
+
+test('donKhiOThap: ổ dưới 5 GB → xoá sạch cache web, giữ cookie, tối đa mỗi giờ một lần', () => {
+  const m = mayApLuc();
+  fs.writeFileSync(path.join(m.data, '.don-rac.json'), JSON.stringify({ luc: 'mốc-dọn-ngày' }));
+  const kq = donKhiOThap({ now: NOW, data: m.data, home: m.home, oTrong: () => 3 * GB });
+  assert.deepEqual(kq, { truoc: 3 * GB, sau: 3 * GB, byte: 50 * 2 ** 20, canBao: false });
+  assert.equal(fs.existsSync(m.ngoai), false);
+  assert.equal(fs.readFileSync(path.join(m.data, 'ho-so', 'fb-a', 'Default', 'Cookies'), 'utf8'), 'cookie');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(m.data, '.don-rac.json'), 'utf8')).luc, 'mốc-dọn-ngày');
+
+  m.nap();
+  const sau = (phut) => new Date(NOW.getTime() + phut * 60_000);
+  assert.equal(donKhiOThap({ now: sau(30), data: m.data, home: m.home, oTrong: () => 3 * GB }), null);
+  assert.equal(fs.existsSync(path.join(m.ngoai, 'f_1')), true);
+  assert.equal(donKhiOThap({ now: sau(61), data: m.data, home: m.home, oTrong: () => 3 * GB }).byte, 50 * 2 ** 20);
+});
+
+test('donKhiOThap: dọn xong ổ vẫn dưới 2 GB → canBao', () => {
+  const m = mayApLuc();
+  assert.equal(donKhiOThap({ now: NOW, data: m.data, home: m.home, oTrong: () => 1 * GB }).canBao, true);
+});
+
+test('donKhiOThap: không đo được ổ → null, không xoá gì', () => {
+  const m = mayApLuc();
+  const hong = () => {
+    throw new Error('statfs hỏng');
+  };
+  assert.equal(donKhiOThap({ now: NOW, data: m.data, home: m.home, oTrong: hong }), null);
+  assert.equal(fs.existsSync(path.join(m.ngoai, 'f_1')), true);
+});
+
+test('donKhiOThap: mọi Trang đang mở Chrome → chưa dọn được, không tính là một lần dọn', () => {
+  const m = mayApLuc();
+  assert.equal(donKhiOThap({ now: NOW, data: m.data, home: m.home, oTrong: () => 3 * GB, dangMo: () => true }), null);
+  assert.equal(fs.existsSync(path.join(m.ngoai, 'f_1')), true);
+  assert.equal(donKhiOThap({ now: new Date(NOW.getTime() + 60_000), data: m.data, home: m.home, oTrong: () => 3 * GB }).byte, 50 * 2 ** 20);
+});
