@@ -516,7 +516,7 @@ final class SoanCauHinh: ObservableObject {
     func napLai() {
         let (c, l) = CauHinh.doc()
         ch = c; goc = c; thongBao = l
-        if chonTrang != "__chung" && chonTrang != "__cheo" && !c.trang.contains(where: { $0.ma == chonTrang }) { chonTrang = "__chung" }
+        if chonTrang != "__chung" && chonTrang != "__cheo" && chonTrang != "__mood" && !c.trang.contains(where: { $0.ma == chonTrang }) { chonTrang = "__chung" }
     }
 }
 
@@ -557,6 +557,7 @@ struct ManCauHinh: View {
                             nhomMuc("Chung")
                             dongMuc("AI, giờ chạy, tuỳ chọn", icon: "slider.horizontal.3", ma: "__chung")
                             dongMuc("Kêu gọi tương tác chéo", icon: "megaphone", ma: "__cheo")
+                            dongMuc("Mood", icon: "dial.medium", ma: "__mood")
                             nhomMuc("Trang").padding(.top, 10)
                             ForEach(s.ch.trang) { t in
                                 dongMuc(t.ten.isEmpty ? t.ma : t.ten, icon: t.bat ? "flag.fill" : "flag.slash", ma: t.ma)
@@ -570,7 +571,7 @@ struct ManCauHinh: View {
                         Button { themTrang() } label: { Label("Thêm Trang", systemImage: "plus") }
                         Spacer()
                         Button(role: .destructive) { xoaTrang() } label: { Image(systemName: "minus") }
-                            .disabled(s.chonTrang == nil || s.chonTrang == "__chung" || s.chonTrang == "__cheo")
+                            .disabled(s.chonTrang == nil || s.chonTrang == "__chung" || s.chonTrang == "__cheo" || s.chonTrang == "__mood")
                     }
                     .buttonStyle(.borderless).padding(8)
                 }
@@ -583,6 +584,8 @@ struct ManCauHinh: View {
                             .id(ma)
                     } else if s.chonTrang == "__cheo" {
                         formCheo
+                    } else if s.chonTrang == "__mood" {
+                        ManMood()
                     } else {
                         formChung
                     }
@@ -828,10 +831,23 @@ struct FormTrang: View {
     @Binding var t: TrangCH
     let laMoi: Bool
     @State private var chonNguon: Int? = nil
+    @ObservedObject private var s = SoanCauHinh.chung
     private var kho: Kho { Kho.chung }
+    /// Mood tìm thấy của Trang (nil = không dùng mood hoặc mood không còn).
+    private var mood: MoodCH? { t.mood.isEmpty ? nil : s.ch.timMood(t.mood) }
+
+    /// Ô trần ngày thứ i của Mood.tran: sửa thì cập nhật chinhRieng theo số của mood.
+    func oTran(_ i: Int) -> some View {
+        let x = Mood.tran[i], duong = "tranNgay.\(x.khoa)"
+        let nhan = ["binhLuan": "Tối đa \(t.tranNgay.binhLuan) bình luận", "camXuc": "Tối đa \(t.tranNgay.camXuc) cảm xúc",
+                    "ghe": "Tối đa \(t.tranNgay.ghe) lần ghé trang người khác"][x.khoa] ?? x.nhan
+        return stepperMood(nhan, oMoodQuan($t.tranNgay[dynamicMember: x.kp], duong: duong, soMood: mood?.soTran(i), chinhRieng: $t.chinhRieng),
+                           0...x.toiDa, rieng: t.chinhRieng.contains(duong))
+    }
 
     var body: some View {
         Form {
+            MucMoodTrang(t: t)
             Section("Trang") {
                 TextField("Mã (không dấu, dùng làm tên hồ sơ)", text: $t.ma).disabled(!laMoi)
                 TextField("Tên hiển thị trên Facebook", text: $t.ten)
@@ -857,9 +873,9 @@ struct FormTrang: View {
                 TextField("Chủ đề ưu tiên (cách nhau dấu phẩy)", text: dsPhay($t.chuDeUuTien))
             }
             Section("Trần mỗi ngày (tổng mọi nguồn, kể cả MCP)") {
-                Stepper("Tối đa \(t.tranNgay.camXuc) cảm xúc", value: $t.tranNgay.camXuc, in: 0...100)
-                Stepper("Tối đa \(t.tranNgay.binhLuan) bình luận", value: $t.tranNgay.binhLuan, in: 0...40)
-                Stepper("Tối đa \(t.tranNgay.ghe) lần ghé trang người khác", value: $t.tranNgay.ghe, in: 0...30)
+                oTran(1)   // cảm xúc
+                oTran(0)   // bình luận
+                oTran(2)   // ghé
                 Stepper("Không ghé lại một người trong \(t.khongGheLaiTrongNgay) ngày", value: $t.khongGheLaiTrongNgay, in: 0...90)
                 if t.tranNgay.binhLuan > 20 {
                     Label("Bình luận nhiều mỗi ngày dễ bị Facebook hạn chế Trang.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
@@ -882,7 +898,8 @@ struct FormTrang: View {
                 }
             }
             if let i = chonNguon, t.nguon.indices.contains(i) {
-                FormNguon(n: $t.nguon[i], dsId: t.nguon.enumerated().filter { $0.offset != i }.map(\.element.id), coLinkTrang: !t.url.isEmpty)
+                FormNguon(n: $t.nguon[i], dsId: t.nguon.enumerated().filter { $0.offset != i }.map(\.element.id), coLinkTrang: !t.url.isEmpty,
+                          mood: mood, chinhRieng: $t.chinhRieng)
                     .id(i)
             }
         }
@@ -925,6 +942,7 @@ struct FormTrang: View {
             while t.nguon.contains(where: { $0.id == n.id }) { k += 1; n.id = "nhom-moi-\(k)" }
         }
         t.nguon.append(n)
+        if !t.mood.isEmpty { s.ch.apMood() }   // nguồn mới lấy ngay số của mood
         chonNguon = t.nguon.count - 1
     }
 
@@ -932,6 +950,7 @@ struct FormTrang: View {
         guard kho.hoi("Xoá nguồn “\(t.nguon[i].tenHienThi)”?", "Chỉ xoá khỏi cấu hình (bấm Lưu để áp dụng). Sổ ghi cũ vẫn giữ.", "Xoá") else { return }
         chonNguon = nil
         t.nguon.remove(at: i)
+        if !t.mood.isEmpty { s.ch.apMood() }   // bỏ ô chỉnh riêng của nguồn vừa xoá
     }
 }
 
@@ -939,6 +958,17 @@ struct FormNguon: View {
     @Binding var n: NguonCH
     let dsId: [String]
     let coLinkTrang: Bool
+    let mood: MoodCH?                  // mood tìm thấy của Trang (nil = không mood)
+    @Binding var chinhRieng: [String]  // chinhRieng của Trang
+
+    /// Stepper cho một ô; ô mood quản của loại nguồn này thì sửa xong cập nhật chinhRieng và hiện nhãn "chỉnh riêng".
+    func oSo(_ nhan: String, _ khoa: String, _ kp: WritableKeyPath<NguonCH, Int>, _ r: ClosedRange<Int>) -> some View {
+        let b = $n[dynamicMember: kp]
+        guard let o = Mood.o(n.loai).first(where: { $0.khoa == khoa }) else { return stepperMood(nhan, b, r, rieng: false) }
+        let duong = "nguon.\(n.id).\(o.khoa)"
+        return stepperMood(nhan, oMoodQuan(b, duong: duong, soMood: mood?.soNguon(n.loai, o), chinhRieng: $chinhRieng),
+                           r, rieng: chinhRieng.contains(duong))
+    }
 
     var body: some View {
         Section("Nguồn: \(n.tenHienThi)") {
@@ -976,26 +1006,26 @@ struct FormNguon: View {
         }
         if n.loai != "bai-minh" {
             Section("Mỗi lượt") {
-                Stepper("Cuộn \(n.cuon) lần", value: $n.cuon, in: 3...30)
-                Stepper("Tối đa \(n.luotCamXuc) cảm xúc", value: $n.luotCamXuc, in: 0...15)
-                Stepper("Tối đa \(n.luotBinhLuan) bình luận", value: $n.luotBinhLuan, in: 0...8)
-                if n.loai == "nhom" && n.cheDo != "tuong-tac" { Stepper("Tối đa \(n.luotGhe) người ghé", value: $n.luotGhe, in: 0...10) }
+                oSo("Cuộn \(n.cuon) lần", "moiLuot.cuon", \.cuon, 3...30)
+                oSo("Tối đa \(n.luotCamXuc) cảm xúc", "moiLuot.camXuc", \.luotCamXuc, 0...15)
+                oSo("Tối đa \(n.luotBinhLuan) bình luận", "moiLuot.binhLuan", \.luotBinhLuan, 0...8)
+                if n.loai == "nhom" && n.cheDo != "tuong-tac" { oSo("Tối đa \(n.luotGhe) người ghé", "moiLuot.ghe", \.luotGhe, 0...10) }
             }
             Section("Mỗi ngày (của nguồn này)") {
-                Stepper("Tối đa \(n.ngayCamXuc) cảm xúc", value: $n.ngayCamXuc, in: 0...60)
-                Stepper("Tối đa \(n.ngayBinhLuan) bình luận", value: $n.ngayBinhLuan, in: 0...25)
-                if n.loai == "nhom" && n.cheDo != "tuong-tac" { Stepper("Tối đa \(n.ngayGhe) người ghé", value: $n.ngayGhe, in: 0...20) }
+                oSo("Tối đa \(n.ngayCamXuc) cảm xúc", "moiNgay.camXuc", \.ngayCamXuc, 0...60)
+                oSo("Tối đa \(n.ngayBinhLuan) bình luận", "moiNgay.binhLuan", \.ngayBinhLuan, 0...25)
+                if n.loai == "nhom" && n.cheDo != "tuong-tac" { oSo("Tối đa \(n.ngayGhe) người ghé", "moiNgay.ghe", \.ngayGhe, 0...20) }
             }
         } else {
             Section("Hạn mức ghé") {
-                Stepper("Mỗi lượt: tối đa \(n.luotGhe) người", value: $n.luotGhe, in: 0...10)
-                Stepper("Mỗi ngày: tối đa \(n.ngayGhe) người", value: $n.ngayGhe, in: 0...20)
+                oSo("Mỗi lượt: tối đa \(n.luotGhe) người", "moiLuot.ghe", \.luotGhe, 0...10)
+                oSo("Mỗi ngày: tối đa \(n.ngayGhe) người", "moiNgay.ghe", \.ngayGhe, 0...20)
             }
         }
         if n.kieuNhom {
             Section("Chọn bài trong nhóm") {
-                Stepper("AI chấm từ \(n.diemToiThieu)/10 mới tương tác", value: $n.diemToiThieu, in: 1...10)
-                Stepper("Từ \(n.diemBinhLuan)/10 mới bình luận (dưới mức chỉ thả cảm xúc)", value: $n.diemBinhLuan, in: 1...10)
+                oSo("AI chấm từ \(n.diemToiThieu)/10 mới tương tác", "diemToiThieu", \.diemToiThieu, 1...10)
+                oSo("Từ \(n.diemBinhLuan)/10 mới bình luận (dưới mức chỉ thả cảm xúc)", "diemBinhLuan", \.diemBinhLuan, 1...10)
                 Stepper("Bỏ bài cũ hơn \(n.baiToiDaNgay) ngày", value: $n.baiToiDaNgay, in: 1...30)
                 TextField("Từ cần né (bài / người có từ này thì bỏ; cách nhau dấu phẩy)", text: dsPhay($n.tuNe))
                 TextField("Chủ đề quan tâm trong nhóm (trống = theo Trang)", text: dsPhay($n.chuDeUuTien))
@@ -1038,7 +1068,12 @@ struct FormNguon: View {
         let goc = "nhom-" + so.lowercased().replacingOccurrences(of: "[^a-z0-9-]", with: "-", options: .regularExpression)
         var id = goc, k = 2
         while dsId.contains(id) { id = "\(goc)-\(k)"; k += 1 }
+        let cu = "nguon.\(n.id).", moi = "nguon.\(id)."
         n.id = id
+        // Ô chỉnh riêng đi theo mã nguồn mới.
+        if cu != moi && chinhRieng.contains(where: { $0.hasPrefix(cu) }) {
+            chinhRieng = chinhRieng.map { $0.hasPrefix(cu) ? moi + $0.dropFirst(cu.count) : $0 }
+        }
     }
 }
 
