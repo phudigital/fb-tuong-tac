@@ -171,7 +171,7 @@ may.registerTool(
     inputSchema: {
       trang: z.string().optional(),
       nguon: z.string().optional().describe('vd. bang-tin, bai-minh, nhom-123, mcp'),
-      loai: z.enum(['cam_xuc', 'binh_luan', 'ghe', 'bo_qua', 'loi']).optional(),
+      loai: z.enum(['cam_xuc', 'binh_luan', 'ghe', 'bo_qua', 'loi', 'tham_gia_nhom']).optional(),
       tu_ngay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('YYYY-MM-DD, giờ Việt Nam'),
       gioi_han: z.number().int().min(1).max(500).default(100),
     },

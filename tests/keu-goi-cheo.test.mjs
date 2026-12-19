@@ -10,7 +10,7 @@ const { CHEO, cauHinhCheo, nguonCheo, dsNguon, conViec, LOAI_NGUON } = await imp
 const { loaiChinh } = await import('../src/lib/lich-nhip.mjs');
 const {
   ID_CHEO, kiemCheo, dsNhomCheo, chonNhom, locBaiCheo, cauKhoTuoi, phanCau, soCauAI,
-  taoPromptChonCheo, chuanHoaChonCheo, docChoVao, ghiChoVao,
+  taoPromptChonCheo, chuanHoaChonCheo, docChoVao, ghiChoVao, kiemTruocCheo,
 } = await import('../src/lib/keu-goi-cheo.mjs');
 
 const NOW = new Date('2026-12-19T03:00:00Z'); // 10:00 giờ VN
@@ -165,4 +165,39 @@ test('rà soát: số sai kiểu vẫn giữ trần 65% và hạn mỗi lượt'
   const m = nguonCheo({ nhom: [G1], moiNgay: 'x', moiLuot: null }, trang('fb-a', 30));
   assert.equal(m.moiNgay.binhLuan, 15);
   assert.equal(m.moiLuot.binhLuan, 2);
+});
+
+test('điểm nhỏ: nguồn ảo có mốc giờ cho chế độ mốc (mặc định + tự đặt, mốc sai bị bỏ)', () => {
+  assert.deepEqual(nguonCheo({ nhom: [G1] }, trang('fb-a')).lich, ['08:30', '11:30', '15:00', '19:30']);
+  assert.deepEqual(nguonCheo({ nhom: [G1], lich: ['09:00', 'sai', 7, '21:15'] }, trang('fb-a')).lich, ['09:00', '21:15']);
+});
+
+test('điểm nhỏ: bài đã xử lý theo link (khoá cũ không có link) thì không xét lại', () => {
+  const L = 'https://www.facebook.com/groups/111/posts/9';
+  const so = [{ ts: new Date(NOW.getTime() - 5 * 86400_000).toISOString(), trang: 'fb-a', nguon: ID_CHEO, loai: 'binh_luan', khoa: 'A|nội dung', link: L }];
+  const b = { id: 'x', tacGia: 'A', noiDung: 'khác', coNutThich: true, tuoiNgay: 1, link: L };
+  assert.equal(locBaiCheo([b], 'fb-a', so, NOW).length, 0);
+  assert.equal(locBaiCheo([b], 'fb-b', so, NOW).length, 1);
+});
+
+test('điểm nhỏ: kiểm trước khi mở Chrome', () => {
+  const t = trang('fb-a');
+  const n = nguonCheo({ nhom: [G1], kho: KC.kho, noiDung: 'kho' }, t);
+  assert.equal(kiemTruocCheo(t, n, [], NOW, {}), null);
+  assert.match(kiemTruocCheo(t, n, [], NOW, { 'fb-a|111': NOW.toISOString() }), /không còn nhóm/);
+  const daDung = [{ ts: NOW.toISOString(), trang: 'fb-b', loai: 'binh_luan', nguon: ID_CHEO, noiDung: KC.kho[0], khoa: 'k' }];
+  assert.match(kiemTruocCheo(t, n, daDung, NOW, {}), /hết câu/);
+  assert.equal(kiemTruocCheo(t, nguonCheo({ nhom: [G1], kho: KC.kho }, t), daDung, NOW, {}), null); // có AI viết thì vẫn chạy
+});
+
+test('tham gia nhóm: phân loại sau khi bấm', async () => {
+  const { phanLoaiThamGia } = await import('../src/nguon/tham-gia-nhom.mjs');
+  assert.equal(phanLoaiThamGia({ nut: ['Hủy yêu cầu', 'Mời'], hop: [] }).ketQua, 'cho-duyet');
+  assert.equal(phanLoaiThamGia({ nut: ['Đã tham gia', 'Mời'], hop: [] }).ketQua, 'da-vao');
+  assert.equal(phanLoaiThamGia({ nut: ['Tham gia nhóm'], hop: [{ chu: 'Trả lời câu hỏi của quản trị viên', o: 2 }] }).ketQua, 'can-tra-loi');
+  assert.equal(phanLoaiThamGia({ nut: ['Tham gia nhóm'], hop: [{ chu: 'Tôi đồng ý với quy tắc nhóm', o: 0 }] }).ketQua, 'can-tra-loi');
+  assert.equal(phanLoaiThamGia({ nut: ['Tham gia nhóm'], hop: [] }).ketQua, 'van-con-nut');
+  // hộp chào mừng / nội quy hiện SAU khi đã vào (nút đầu trang đã là "Đã tham gia", không có ô nhập) → đã vào
+  assert.equal(phanLoaiThamGia({ nut: ['Đã tham gia'], hop: [{ chu: 'Chào mừng bạn! Hãy đọc nội quy nhóm', o: 0 }] }).ketQua, 'da-vao');
+  assert.equal(phanLoaiThamGia({ nut: ['Đã tham gia'], hop: [{ chu: 'Trả lời câu hỏi', o: 1 }] }).ketQua, 'can-tra-loi');
 });

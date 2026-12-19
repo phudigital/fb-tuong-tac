@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { urlNhom, danhGiaVaoNhom, locBaiNhom } from '../src/nguon/nhom.mjs';
+import { urlNhom, danhGiaVaoNhom, locBaiNhom, xetDauNhom } from '../src/nguon/nhom.mjs';
 import { taoPrompt } from '../src/lib/cham-bai.mjs';
 import { tuoiBaiTuNhan } from '../src/lib/bang-tin.mjs';
 
@@ -84,4 +84,13 @@ test('chonNguoi: bỏ chính Trang dù tên khác dạng Unicode', async () => {
   ];
   const chon = chonNguoi(ds, { ma: 'fb-x', tenTrang: 'Giỏi Việc Bếp', soNgay: 7, toiDa: 5, so: [], xao: false });
   assert.deepEqual(chon.map((n) => n.ten), ['Người A']);
+});
+
+test('xetDauNhom: chỉ xét nút ở đầu trang nhóm; đã vào / đang chờ duyệt thì không coi là chưa vào', () => {
+  assert.deepEqual(xetDauNhom({ ten: 'N', nhanDau: ['Tham gia nhóm', 'Chia sẻ'] }), { ten: 'N', coNutThamGia: true, choDuyet: false });
+  assert.deepEqual(xetDauNhom({ ten: 'N', nhanDau: ['Join group'] }), { ten: 'N', coNutThamGia: true, choDuyet: false });
+  assert.deepEqual(xetDauNhom({ ten: 'N', nhanDau: ['Đã tham gia', 'Tham gia nhóm'] }), { ten: 'N', coNutThamGia: false, choDuyet: false });
+  assert.deepEqual(xetDauNhom({ ten: 'N', nhanDau: ['Hủy yêu cầu'] }), { ten: 'N', coNutThamGia: false, choDuyet: true });
+  assert.deepEqual(xetDauNhom({ ten: 'N', nhanDau: ['Mời', 'Đã tham gia'] }), { ten: 'N', coNutThamGia: false, choDuyet: false });
+  assert.deepEqual(xetDauNhom({}), { ten: '', coNutThamGia: false, choDuyet: false });
 });

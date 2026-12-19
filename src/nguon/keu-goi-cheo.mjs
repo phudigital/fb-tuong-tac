@@ -5,11 +5,14 @@ import { ngauNhien, nguNgauNhien } from '../lib/chung.mjs';
 import { cuonChuot, kiemBiChan } from '../lib/trinh-duyet.mjs';
 import { luotBangTin, khoaBai, binhLuan, veDauBangTin, docNhanOSoan, conTrenTrang, layLinkBai, xemVideo, moTaXemVideo } from '../lib/bang-tin.mjs';
 import { goiAI } from '../lib/cham-bai.mjs';
-import { cauGanDay } from '../lib/so-ghi.mjs';
-import { danhGiaVaoNhom, docDauNhom } from './nhom.mjs';
+import { danhGiaVaoNhom, docDauNhom, xetDauNhom } from './nhom.mjs';
 import {
-  chonNhom, locBaiCheo, cauKhoTuoi, soCauAI, phanCau, taoPromptChonCheo, chuanHoaChonCheo, docChoVao, ghiChoVao,
+  chonNhom, locBaiCheo, cauKhoTuoi, cauMoiTuoi, cauGanDayCheo, conLaiNhom, soCauAI, phanCau, taoPromptChonCheo, chuanHoaChonCheo,
+  docChoVao, ghiChoVao, xoaChoVao, kiemTruocCheo,
 } from '../lib/keu-goi-cheo.mjs';
+import { thamGiaNhom } from './tham-gia-nhom.mjs';
+
+export { kiemTruocCheo as kiemTruoc };
 
 const NHOM_MOI_LUOT = 2; // thử tối đa 2 nhóm mỗi lượt
 
@@ -18,10 +21,10 @@ async function moNhom(page, id) {
   await nguNgauNhien(3000, 6000);
   const chan = await kiemBiChan(page);
   if (chan) throw new Error(`BI_CHAN ${chan}`);
-  return page.evaluate(docDauNhom, id);
+  return xetDauNhom(await page.evaluate(docDauNhom, id));
 }
 
-const CONG_CU = { moNhom, luotBangTin, docNhanOSoan, conTrenTrang, goiAI, veDauBangTin, cuonChuot, xemVideo, binhLuan, layLinkBai, ngu: nguNgauNhien };
+const CONG_CU = { moNhom, thamGiaNhom, luotBangTin, docNhanOSoan, conTrenTrang, goiAI, veDauBangTin, cuonChuot, xemVideo, binhLuan, layLinkBai, ngu: nguNgauNhien };
 
 export async function chay(phien) {
   const { trang, nguon, thu, so, han } = phien;
@@ -34,8 +37,33 @@ export async function chay(phien) {
     return;
   }
   for (const id of dsNhom) {
-    if ((await motNhom(phien, cc, id, can)) > 0) break;
+    const conNhom = conLaiNhom(nguon, trang.ma, so, id);
+    if ((await motNhom(phien, cc, id, Math.min(can, conNhom))) > 0) break;
   }
+}
+
+/** Trang chưa vào nhóm: bấm "Tham gia nhóm" (chạy thật). Không trả lời câu hỏi / nội quy thay người dùng. Trả 0. */
+async function thamGia(phien, cc, nhomId, tenNhom) {
+  const { trang, thu } = phien;
+  if (thu) {
+    phien.ghi(`${tenNhom}: Trang chưa vào nhóm — chạy thật sẽ bấm "Tham gia nhóm"`);
+    return 0;
+  }
+  const { ketQua, chu = '' } = await cc.thamGiaNhom(phien.page, nhomId);
+  if (ketQua === 'da-vao') {
+    xoaChoVao(trang.ma, nhomId);
+    phien.ghi(`${tenNhom}: đã tham gia nhóm — lượt sau bắt đầu kêu gọi ở đây`);
+    phien.ghiSo({ loai: 'tham_gia_nhom', khoa: `nhom:${nhomId}`, nhom: nhomId, ghiChu: `đã tham gia ${tenNhom}`.slice(0, 200) });
+    return 0;
+  }
+  ghiChoVao(trang.ma, nhomId);
+  const lyDo = {
+    'cho-duyet': 'đã bấm Tham gia nhóm, đang chờ quản trị viên duyệt — 3 ngày sau thử lại',
+    'can-tra-loi': 'nhóm hỏi câu hỏi / bắt đồng ý nội quy khi tham gia — bộ máy không trả lời thay, cần bạn tự vào nhóm',
+  }[ketQua] || `không bấm được Tham gia nhóm (${ketQua}${chu ? `: ${chu.slice(0, 80)}` : ''}) — 3 ngày sau thử lại`;
+  phien.ghi(`TRANG_CHUA_VAO_NHOM ${tenNhom}: ${lyDo}`);
+  phien.ghiSo({ loai: 'loi', khoa: `nhom:${nhomId}`, ghiChu: `TRANG_CHUA_VAO_NHOM ${tenNhom}: ${lyDo}`.slice(0, 200) });
+  return 0;
 }
 
 /** Một nhóm: trả số câu đã bình luận (chạy thử: số câu gõ thử). */
@@ -44,19 +72,25 @@ async function motNhom(phien, cc, nhomId, can) {
   const ma = trang.ma;
   const dau = await cc.moNhom(page, nhomId);
   const tenNhom = dau.ten || `nhóm ${nhomId}`;
+  if (dau.choDuyet) {
+    if (!phien.thu) ghiChoVao(phien.trang.ma, nhomId);
+    phien.ghi(`${tenNhom}: Trang đã xin vào, đang chờ quản trị viên duyệt — 3 ngày sau xem lại`);
+    return 0;
+  }
+  if (dau.coNutThamGia) return thamGia(phien, cc, nhomId, tenNhom);
   const tatCa = await cc.luotBangTin(page, { url: null, cuon: nguon.cuon ?? 8 });
   phien.ghi(`${tenNhom}: đọc ${tatCa.length} bài`);
 
   // Kiểm vào nhóm: mở ô bình luận bài đầu, đọc "Bình luận dưới tên …", đóng lại — không gõ chữ nào.
   const baiDau = tatCa.find((b) => !b.quangCao && b.coNutThich);
-  const nhan = baiDau && !dau.coNutThamGia ? await cc.docNhanOSoan(page, baiDau.id, { khoa: khoaBai(baiDau) }) : '';
-  if (!dau.coNutThamGia && !String(nhan || '').trim()) {
+  const nhan = baiDau ? await cc.docNhanOSoan(page, baiDau.id, { khoa: khoaBai(baiDau) }) : '';
+  if (!String(nhan || '').trim()) {
     // Không có bằng chứng rõ (bảng tin chưa tải, ô bình luận không mở được): chỉ bỏ lượt này, không khoá nhóm 3 ngày.
     phien.ghi(`${tenNhom}: ${baiDau ? 'không mở được ô bình luận' : 'chưa đọc được bài nào'} để kiểm đã vào nhóm — bỏ nhóm này ở lượt này`);
     return 0;
   }
-  if (danhGiaVaoNhom({ coNutThamGia: dau.coNutThamGia, nhanOSoan: nhan, tenTrang: trang.ten }) !== 'ok') {
-    const lyDo = dau.coNutThamGia ? 'còn nút "Tham gia nhóm"' : `ô bình luận ghi "${String(nhan).slice(0, 80) || '(không mở được)'}"`;
+  if (danhGiaVaoNhom({ coNutThamGia: false, nhanOSoan: nhan, tenTrang: trang.ten }) !== 'ok') {
+    const lyDo = `ô bình luận ghi "${String(nhan).slice(0, 80)}"`;
     phien.ghi(`TRANG_CHUA_VAO_NHOM ${tenNhom}: ${lyDo} — bỏ nhóm này 3 ngày, không gõ chữ nào`);
     if (!thu) ghiChoVao(ma, nhomId);
     phien.ghiSo({ loai: 'loi', khoa: `nhom:${nhomId}`, ghiChu: `TRANG_CHUA_VAO_NHOM ${tenNhom}: ${lyDo}`.slice(0, 200) });
@@ -79,17 +113,25 @@ async function motNhom(phien, cc, nhomId, can) {
     return 0;
   }
   const mau = [...(nguon.kho || [])].sort(() => Math.random() - 0.5).slice(0, 12);
-  const prompt = taoPromptChonCheo(trang, tenNhom, ungVien, { mau, soCauMoi: soMoi ? soMoi + 1 : 0, ganDay: cauGanDay(ma, 8, so) });
-  const kq = chuanHoaChonCheo(await cc.goiAI(cfg.ai, prompt), ungVien);
+  const prompt = taoPromptChonCheo(trang, tenNhom, ungVien, { mau, soCauMoi: soMoi ? soMoi + 1 : 0, ganDay: cauGanDayCheo(so, 12) });
+  let kq;
+  try {
+    kq = chuanHoaChonCheo(await cc.goiAI(cfg.ai, prompt), ungVien);
+  } catch (e) {
+    if (/BI_CHAN|SAI_DANH_TINH/.test(e.message)) throw e;
+    if (phien.tom) phien.tom.loi++;
+    phien.ghi(`${tenNhom}: AI trả kết quả hỏng (${e.message.slice(0, 120)}) — bỏ nhóm này ở lượt này`);
+    return 0;
+  }
   const theoId = new Map(ungVien.map((b) => [String(b.id), b]));
   phien.ghi(`AI chọn ${kq.chon.length}/${ungVien.length} bài${soMoi ? `, viết ${kq.cauMoi.length} câu mới` : ''}`);
-  const daChon = new Set(kq.chon.map((c) => c.id));
-  for (const b of ungVien.filter((b) => !daChon.has(String(b.id)))) {
+  const loai = new Set(kq.loai);
+  for (const b of ungVien.filter((b) => loai.has(String(b.id)))) {
     phien.ghiSo({ loai: 'bo_qua', khoa: khoaBai(b), tacGia: b.tacGia, ghiChu: 'không phải bài kêu gọi giao lưu' });
   }
 
   const cau = phanCau(Math.min(n, kq.chon.length), {
-    kho, cauMoi: kq.cauMoi.filter((c) => !c.includes(trang.ten)).slice(0, soMoi), noiDung: nguon.noiDung,
+    kho, cauMoi: cauMoiTuoi(kq.cauMoi, so, new Date(), nguon.khongLapNgay ?? 2, trang.ten).slice(0, soMoi), noiDung: nguon.noiDung,
   });
   if (kq.chon.length && !cau.length) phien.ghi('không có câu nào dùng được (AI không viết được câu đạt yêu cầu)');
   const lam = cau.map((x, i) => ({ ...x, b: theoId.get(kq.chon[i].id), id: kq.chon[i].id })).sort((x, y) => (x.b.thuTu ?? 0) - (y.b.thuTu ?? 0));

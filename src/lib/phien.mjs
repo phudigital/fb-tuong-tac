@@ -13,6 +13,7 @@ import * as nhomFeed from '../nguon/nhom-feed.mjs';
 import * as nhom from '../nguon/nhom.mjs';
 import * as keuGoiCheo from '../nguon/keu-goi-cheo.mjs';
 
+const KIEM_TRUOC = { 'keu-goi-cheo': keuGoiCheo.kiemTruoc }; // kiểm rẻ trước khi mở Chrome
 export const CHAY = { 'bang-tin': bangTin.chay, 'bai-minh': baiMinh.chay, nhom: nhom.chay, 'nhom-feed': nhomFeed.chay, 'keu-goi-cheo': keuGoiCheo.chay };
 
 /** Nhãn nhật ký: [ma][nguon] hoặc [ma][mcp→nguon]; thêm [thử] khi chạy thử. */
@@ -43,6 +44,8 @@ export async function chayNguon(cfg, trang, nguon, { thu = false, coGiaoDien = f
   const so = docSo();
   const han = hanMuc(trang, nguon, so);
   if (!thu && !conViec(nguon, han)) return bo('đã đủ hạn mức hôm nay');
+  const truoc = !thu && KIEM_TRUOC[nguon.loai]?.(trang, nguon, so);
+  if (truoc) return bo(truoc);
 
   if (!giuKhoa(ma, `${thu ? 'thử' : 'thật'} ${nguon.id}`)) {
     const d = dangBan(ma);

@@ -16,7 +16,7 @@ const bai = (id, them = {}) => ({ id, thuTu: Number(id.slice(1)), tacGia: `Tác 
 
 function taoPhien({ nhom = { '111': { ten: 'Nhóm Một', vao: true }, '222': { ten: 'Nhóm Hai', vao: true } }, dsBai = [bai('p1'), bai('p2'), bai('p3')], ai = null, thu = false, kc = {}, han = 2, so = [] } = {}) {
   const nguon = nguonCheo({ nhom: Object.keys(nhom).map((id) => `https://www.facebook.com/groups/${id}`), kho: KHO, noiDung: 'kho', ...kc }, TRANG);
-  const goi = { mo: [], binhLuan: [] };
+  const goi = { mo: [], binhLuan: [], thamGia: [] };
   const ghiSo = [];
   const nhatKy = [];
   let dangMo = null;
@@ -26,7 +26,8 @@ function taoPhien({ nhom = { '111': { ten: 'Nhóm Một', vao: true }, '222': { 
     ghi: (s) => nhatKy.push(s),
     ghiSo: (m) => { if (!thu) ghiSo.push({ trang: TRANG.ma, nguon: nguon.id, ...m }); },
     cc: {
-      moNhom: async (_p, id) => { dangMo = id; goi.mo.push(id); return { ten: nhom[id].ten, coNutThamGia: !nhom[id].vao }; },
+      moNhom: async (_p, id) => { dangMo = id; goi.mo.push(id); return { ten: nhom[id].ten, coNutThamGia: !nhom[id].vao && !nhom[id].choDuyet, choDuyet: !!nhom[id].choDuyet }; },
+      thamGiaNhom: async (_p, id) => { goi.thamGia.push(id); return { ketQua: nhom[id].thamGia || 'cho-duyet', chu: '' }; },
       luotBangTin: async () => dsBai.map((b) => ({ ...b })),
       docNhanOSoan: async () => (nhom[dangMo].vao ? 'Bình luận dưới tên Trang A' : 'Bình luận dưới tên Nguyễn Văn B'),
       conTrenTrang: async () => null,
@@ -57,11 +58,12 @@ test('bình luận đúng hạn, câu từ kho, ghi sổ có nhóm + nguồn kho
   assert.equal(goi.mo.length, 1); // nhóm đầu đã bình luận được thì thôi
 });
 
-test('nhóm Trang chưa vào: ghi lỗi + chờ 3 ngày, thử nhóm kế, không gõ chữ nào ở nhóm đó', async () => {
+test('nhóm Trang chưa vào: bấm Tham gia, chờ duyệt → ghi lỗi + chờ 3 ngày, thử nhóm kế, không gõ chữ nào ở nhóm đó', async () => {
   const { phien, goi, ghiSo } = taoPhien({ nhom: { '111': { ten: 'Nhóm Một', vao: false }, '222': { ten: 'Nhóm Hai', vao: false } } });
   await chay(phien);
   assert.equal(goi.binhLuan.length, 0);
   assert.deepEqual(goi.mo.sort(), ['111', '222']);
+  assert.deepEqual(goi.thamGia.sort(), ['111', '222']);
   const loi = ghiSo.filter((d) => d.loai === 'loi');
   assert.equal(loi.length, 2);
   assert.ok(loi.every((d) => /^TRANG_CHUA_VAO_NHOM/.test(d.ghiChu)));
@@ -127,4 +129,85 @@ test('rà soát: AI lặp id → không bình luận hai lần một bài', asyn
   const { phien, goi } = taoPhien({ ai: () => JSON.stringify({ bai: [{ id: 'p1', chon: true, diem: 9 }, { id: 'p1', chon: true, diem: 8 }], cau_moi: [] }) });
   await chay(phien);
   assert.deepEqual(goi.binhLuan.map((x) => x.id), ['p1']);
+});
+
+
+test('tham gia nhóm: vào được ngay → không chờ 3 ngày, lượt này chưa bình luận ở nhóm đó', async () => {
+  fs.rmSync(path.join(process.env.XKFB_DATA, 'keu-goi-cheo'), { recursive: true, force: true });
+  const { phien, goi, ghiSo, nhatKy } = taoPhien({ nhom: { '111': { ten: 'Nhóm Một', vao: false, thamGia: 'da-vao' } } });
+  await chay(phien);
+  assert.deepEqual(goi.thamGia, ['111']);
+  assert.equal(goi.binhLuan.length, 0);
+  assert.deepEqual(docChoVao(), {});
+  assert.equal(ghiSo.filter((d) => d.loai === 'loi').length, 0);
+  assert.ok(nhatKy.some((x) => /đã tham gia nhóm/.test(x)));
+});
+
+test('tham gia nhóm: nhóm hỏi câu hỏi → không trả lời, ghi lỗi để người dùng tự vào, chờ 3 ngày', async () => {
+  fs.rmSync(path.join(process.env.XKFB_DATA, 'keu-goi-cheo'), { recursive: true, force: true });
+  const { phien, ghiSo } = taoPhien({ nhom: { '111': { ten: 'Nhóm Một', vao: false, thamGia: 'can-tra-loi' } } });
+  await chay(phien);
+  assert.ok(docChoVao()['fb-a|111']);
+  assert.ok(ghiSo.some((d) => d.loai === 'loi' && /câu hỏi/.test(d.ghiChu)));
+});
+
+test('tham gia nhóm: chạy thử không bấm Tham gia', async () => {
+  fs.rmSync(path.join(process.env.XKFB_DATA, 'keu-goi-cheo'), { recursive: true, force: true });
+  const { phien, goi } = taoPhien({ thu: true, nhom: { '111': { ten: 'Nhóm Một', vao: false } } });
+  await chay(phien);
+  assert.deepEqual(goi.thamGia, []);
+  assert.deepEqual(docChoVao(), {});
+});
+
+test('điểm nhỏ: AI trả chuỗi hỏng → không sập lượt, thử nhóm kế', async () => {
+  fs.rmSync(path.join(process.env.XKFB_DATA, 'keu-goi-cheo'), { recursive: true, force: true });
+  const { phien, goi, nhatKy } = taoPhien({ ai: () => 'xin lỗi, tôi không làm được' });
+  await chay(phien);
+  assert.equal(goi.mo.length, 2);
+  assert.ok(nhatKy.some((x) => /AI trả kết quả hỏng/.test(x)));
+});
+
+test('điểm nhỏ: chỉ ghi bỏ qua bài AI nói rõ là không chọn', async () => {
+  fs.rmSync(path.join(process.env.XKFB_DATA, 'keu-goi-cheo'), { recursive: true, force: true });
+  const { phien, ghiSo } = taoPhien({ ai: () => JSON.stringify({ bai: [{ id: 'p1', chon: true, diem: 9 }, { id: 'p2', chon: false, diem: 1 }], cau_moi: [] }) });
+  await chay(phien);
+  assert.deepEqual(ghiSo.filter((d) => d.loai === 'bo_qua').map((d) => d.tacGia), ['Tác giả p2']);
+});
+
+test('điểm nhỏ: nhóm còn 1 câu trong hạn moiNhomNgay → chỉ bình luận 1 câu', async () => {
+  fs.rmSync(path.join(process.env.XKFB_DATA, 'keu-goi-cheo'), { recursive: true, force: true });
+  const now = new Date().toISOString();
+  const so = [1, 2, 3, 4].map((i) => ({ ts: now, trang: 'fb-a', loai: 'binh_luan', nguon: 'keu-goi-cheo', nhom: '111', khoa: `k${i}`, noiDung: `câu ${i}` }));
+  const { phien, goi } = taoPhien({ nhom: { '111': { ten: 'Nhóm Một', vao: true } }, so, han: 3, kc: { moiNhomNgay: 5 } });
+  await chay(phien);
+  assert.equal(goi.binhLuan.length, 1);
+});
+
+test('điểm nhỏ: câu AI viết trùng câu Trang khác vừa dùng thì bỏ', async () => {
+  fs.rmSync(path.join(process.env.XKFB_DATA, 'keu-goi-cheo'), { recursive: true, force: true });
+  const cu = 'Cả nhà kết nối với mình nha, bấm theo dõi mình ghé lại liền';
+  const moi = 'Mình mới tham gia, ai theo dõi mình theo dõi lại ngay nhé';
+  const so = [{ ts: new Date().toISOString(), trang: 'fb-b', loai: 'binh_luan', nguon: 'keu-goi-cheo', khoa: 'x', noiDung: cu }];
+  let prompt = '';
+  const { phien, goi } = taoPhien({ so, kc: { noiDung: 'ai' }, ai: (p) => { prompt = p; return JSON.stringify({ bai: [{ id: 'p1', chon: true, diem: 9 }, { id: 'p2', chon: true, diem: 7 }], cau_moi: [cu, moi] }); } });
+  await chay(phien);
+  assert.deepEqual(goi.binhLuan.map((x) => x.cau), [moi]);
+  assert.ok(prompt.includes(cu)); // câu Trang khác vừa dùng nằm trong danh sách "đừng lặp"
+});
+
+test('rà soát 2: nhóm đang chờ duyệt (nút "Hủy yêu cầu") → chờ tiếp 3 ngày, không bấm gì, không lướt', async () => {
+  fs.rmSync(path.join(process.env.XKFB_DATA, 'keu-goi-cheo'), { recursive: true, force: true });
+  const { phien, goi, nhatKy } = taoPhien({ nhom: { '111': { ten: 'Nhóm Một', vao: false, choDuyet: true } } });
+  await chay(phien);
+  assert.deepEqual(goi.thamGia, []);
+  assert.ok(nhatKy.some((x) => /chờ quản trị viên duyệt/.test(x)));
+  assert.equal(goi.binhLuan.length, 0);
+  assert.ok(docChoVao()['fb-a|111']);
+});
+
+test('rà soát 2: AI lỗi được tính là lỗi của lượt', async () => {
+  fs.rmSync(path.join(process.env.XKFB_DATA, 'keu-goi-cheo'), { recursive: true, force: true });
+  const { phien } = taoPhien({ ai: () => { throw new Error('quota'); } });
+  await chay(phien);
+  assert.ok(phien.tom.loi >= 1);
 });

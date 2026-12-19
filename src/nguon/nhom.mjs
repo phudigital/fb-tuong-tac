@@ -30,14 +30,41 @@ export function locBaiNhom(bai, nguon) {
   return bai.filter((b) => (b.tuoiNgay == null || b.tuoiNgay <= toiDa) && !coTuNe(b.noiDung, tuNe) && !coTuNe(b.tacGia, tuNe));
 }
 
-/** Chạy trong trình duyệt: tên nhóm + có nút "Tham gia nhóm" không. Chỉ đọc. */
-export function docDauNhom(id) {
+/**
+ * Chạy trong trình duyệt: tên nhóm + nhãn các nút ở ĐẦU trang nhóm (trên bảng tin, ngoài bài viết / hộp thoại / cột phụ —
+ * để thẻ "Tham gia nhóm" của nhóm khác được chia sẻ trong bài không bị tính). Chỉ đọc.
+ * Gọi với { id, danhDau: true } thì gắn data-xkfb-tham-gia lên nút "Tham gia nhóm" ở đầu trang để bấm đúng nút đó.
+ */
+export function docDauNhom(arg) {
+  const id = typeof arg === 'object' && arg ? arg.id : arg;
+  const danhDau = typeof arg === 'object' && arg ? !!arg.danhDau : false;
   const h1 = [...document.querySelectorAll('h1')].map((x) => (x.innerText || '').trim()).find((t) => t && t !== 'Facebook' && !/^Thông báo|^Notifications/.test(t));
   const aTen = [...document.querySelectorAll(`a[href*="/groups/${id}"]`)].map((a) => (a.innerText || '').trim()).find((t) => t.length > 2 && t.length < 120);
-  const nut = [...document.querySelectorAll('[role="button"]')].some((b) =>
-    /^(Tham gia nhóm|Join group)$/i.test((b.getAttribute('aria-label') || b.innerText || '').trim()),
+  const bai = document.querySelector('[role="feed"], [role="article"]');
+  const moc = bai ? bai.getBoundingClientRect().top + window.scrollY : Infinity;
+  const nhan = (b) => (b.getAttribute('aria-label') || b.innerText || '').trim();
+  const dau = [...document.querySelectorAll('[role="button"]')].filter((b) =>
+    b.getClientRects().length && !b.closest('[role="article"], [role="feed"], [role="dialog"], [role="complementary"], [role="banner"]') &&
+    b.getBoundingClientRect().top + window.scrollY < moc,
   );
-  return { ten: h1 || aTen || '', coNutThamGia: nut };
+  if (danhDau) {
+    const n = dau.find((b) => /^(Tham gia nhóm|Join group)$/i.test(nhan(b)));
+    if (n) n.setAttribute('data-xkfb-tham-gia', '1');
+  }
+  return { ten: h1 || aTen || '', nhanDau: dau.map(nhan).filter((t) => t && t.length < 40) };
+}
+
+const NUT_THAM_GIA = /^(Tham gia nhóm|Join group)$/i;
+const NUT_DA_VAO = /^(Đã tham gia|Joined)$/i;
+const NUT_CHO_DUYET = /^(Hủy yêu cầu|Huỷ yêu cầu|Cancel request|Đã gửi yêu cầu|Requested)$/i;
+export { NUT_THAM_GIA, NUT_DA_VAO, NUT_CHO_DUYET };
+
+/** Từ nhãn nút đầu trang (docDauNhom): Trang chưa vào (còn nút Tham gia) / đang chờ duyệt. Thuần. */
+export function xetDauNhom(raw = {}) {
+  const ds = Array.isArray(raw.nhanDau) ? raw.nhanDau : [];
+  const daVao = ds.some((t) => NUT_DA_VAO.test(t));
+  const choDuyet = !daVao && ds.some((t) => NUT_CHO_DUYET.test(t));
+  return { ten: raw.ten || '', coNutThamGia: !daVao && !choDuyet && ds.some((t) => NUT_THAM_GIA.test(t)), choDuyet };
 }
 
 export async function chay(phien) {
@@ -48,7 +75,7 @@ export async function chay(phien) {
   const chan = await kiemBiChan(page);
   if (chan) throw new Error(`BI_CHAN ${chan}`);
 
-  const dau = await page.evaluate(docDauNhom, id);
+  const dau = xetDauNhom(await page.evaluate(docDauNhom, id));
   const tenNhom = nguon.ten || dau.ten || `nhóm ${id}`;
   if (!nguon.ten && dau.ten) {
     nguon.ten = dau.ten;

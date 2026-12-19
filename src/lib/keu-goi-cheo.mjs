@@ -76,6 +76,23 @@ export function chonNhom(kc, ma, so, now = new Date(), choVao = {}, rd = Math.ra
     .map((g) => g.id);
 }
 
+/** Số câu Trang còn được bình luận ở nhóm này hôm nay (theo moiNhomNgay). */
+export function conLaiNhom(kc, ma, so, id, now = new Date()) {
+  const toiDa = Number.isFinite(kc?.moiNhomNgay) ? kc.moiNhomNgay : 5;
+  return Math.max(0, toiDa - homNayCua(so, ma, now).filter((d) => d.nhom === id).length);
+}
+
+/** Lý do không cần mở Chrome lượt này (null = có việc): mọi nhóm đang chờ / đủ câu, hoặc "chỉ kho" mà kho đã dùng hết gần đây. */
+export function kiemTruocCheo(trang, nguon, so, now = new Date(), choVao = docChoVao()) {
+  if (!chonNhom(nguon, trang.ma, so, now, choVao).length) {
+    return 'không còn nhóm nào để kêu gọi lúc này (nhóm đã đủ câu hôm nay, hoặc Trang đang chờ vào nhóm)';
+  }
+  if (nguon.noiDung === 'kho' && !cauKhoTuoi(nguon.kho, so, now, nguon.khongLapNgay ?? 2).length) {
+    return 'kho đã hết câu chưa dùng gần đây (chế độ chỉ kho) — thêm câu vào kho hoặc bật AI viết thêm';
+  }
+  return null;
+}
+
 /** Bài đáng xét: không quảng cáo, có nút Thích, trong 3 ngày, Trang này chưa xử lý,
  *  và chưa Trang nào của mình kêu gọi ở bài đó trong 3 ngày. */
 export function locBaiCheo(bai, ma, so, now = new Date()) {
@@ -83,22 +100,39 @@ export function locBaiCheo(bai, ma, so, now = new Date()) {
   const daKeuGoi = new Set(
     so.filter((d) => d.nguon === ID_CHEO && d.loai === 'binh_luan' && new Date(d.ts).getTime() >= tu).flatMap((d) => [d.khoa, d.link].filter(Boolean)),
   );
+  // Dòng sổ cũ có thể ghi khoá tacGia|nội dung (lúc đọc chưa có link) kèm link lấy sau: so cả link.
+  const linkDaLam = new Set(so.filter((d) => d.trang === ma && d.link && d.loai !== 'loi').map((d) => d.link));
   const thay = new Set();
   return bai.filter((b) => {
     if (b.quangCao || !b.coNutThich || !b.tacGia) return false;
     if (b.tuoiNgay != null && b.tuoiNgay > BAI_TOI_DA_NGAY) return false;
     const k = khoaBai(b);
-    if (thay.has(k) || daKeuGoi.has(k) || (b.link && daKeuGoi.has(b.link)) || daXuLy(ma, k, so)) return false;
+    if (thay.has(k) || daKeuGoi.has(k) || (b.link && (daKeuGoi.has(b.link) || linkDaLam.has(b.link))) || daXuLy(ma, k, so)) return false;
     thay.add(k);
     return true;
   });
 }
 
 /** Câu trong kho dùng được và chưa Trang nào dùng trong `ngay` ngày qua. */
-export function cauKhoTuoi(kho, so, now = new Date(), ngay = 2) {
+const cauDaDung = (so, now, ngay) => {
   const tu = now.getTime() - ngay * NGAY;
-  const daDung = new Set(so.filter((d) => d.loai === 'binh_luan' && d.noiDung && new Date(d.ts).getTime() >= tu).map((d) => d.noiDung.trim()));
+  return new Set(so.filter((d) => d.loai === 'binh_luan' && d.noiDung && new Date(d.ts).getTime() >= tu).map((d) => d.noiDung.trim()));
+};
+
+export function cauKhoTuoi(kho, so, now = new Date(), ngay = 2) {
+  const daDung = cauDaDung(so, now, ngay);
   return [...new Set((kho || []).map(chuoi))].filter((c) => c && !kiemCau(c) && !daDung.has(c));
+}
+
+/** Câu AI viết dùng được: chưa Trang nào dùng trong `ngay` ngày, không nhắc tên Trang. */
+export function cauMoiTuoi(cauMoi, so, now = new Date(), ngay = 2, tenTrang = '') {
+  const daDung = cauDaDung(so, now, Math.max(ngay, 1));
+  return [...new Set((cauMoi || []).map(chuoi))].filter((c) => c && !daDung.has(c) && !(tenTrang && c.includes(tenTrang)));
+}
+
+/** Các câu kêu gọi gần nhất của mọi Trang (để AI tránh lặp). */
+export function cauGanDayCheo(so, n = 12) {
+  return so.filter((d) => d.nguon === ID_CHEO && d.loai === 'binh_luan' && d.noiDung).slice(-n).map((d) => d.noiDung);
 }
 
 /** Bao nhiêu câu trong n câu của lượt cần AI viết. */
@@ -131,7 +165,7 @@ mỗi câu một ý khác nhau, không chép nguyên câu mẫu, không lặp c�
 không hashtag, không mời nhắn tin / inbox / Zalo, không hứa quà / tiền, không nói đã theo dõi ai.
 Câu mẫu:
 ${mau.slice(0, 20).map((m, i) => `${i + 1}. ${m}`).join('\n')}
-Câu gần đây (đừng lặp): ${JSON.stringify(ganDay.slice(-8))}
+Câu gần đây (đừng lặp): ${JSON.stringify(ganDay.slice(-12))}
 `
     : '';
   return `Bạn đang quản lý Fanpage "${trang.ten}" trên Facebook và đang ở nhóm "${tenNhom || 'một nhóm giao lưu xây kênh'}" —
@@ -165,11 +199,15 @@ export function chuanHoaChonCheo(txt, bai) {
     .map((k) => ({ id: String(k.id), diem: Number(k.diem) || 0, lyDo: k.ly_do || '' }))
     .sort((x, y) => y.diem - x.diem)
     .filter((k, i, ds) => ds.findIndex((x) => x.id === k.id) === i); // AI lặp id → một bài chỉ một câu
+  const daChon = new Set(chon.map((k) => k.id));
+  // Chỉ bài AI nói rõ là không chọn (bài AI bỏ sót — vd. trả lời bị cắt — để lượt sau xét lại).
+  const loai = [...new Set((Array.isArray(kq.bai) ? kq.bai : [])
+    .filter((k) => k && k.chon === false && coId.has(String(k.id)) && !daChon.has(String(k.id))).map((k) => String(k.id)))];
   const cauMoi = (Array.isArray(kq.cau_moi) ? kq.cau_moi : [])
     .filter((c) => typeof c === 'string')
     .map((c) => c.trim().replace(/^["'“]+|["'”]+$/g, ''))
     .filter((c) => !kiemCau(c));
-  return { chon, cauMoi };
+  return { chon, loai, cauMoi };
 }
 
 // ---- Nhóm Trang chưa vào: chờ 3 ngày rồi mới thử lại ----
@@ -186,6 +224,20 @@ export function docChoVao() {
 export function ghiChoVao(ma, id, now = new Date()) {
   const d = docChoVao();
   d[`${ma}|${id}`] = now.toISOString();
-  fs.mkdirSync(path.dirname(TEP_CHO()), { recursive: true });
-  fs.writeFileSync(TEP_CHO(), JSON.stringify(d, null, 1));
+  luuChoVao(d);
+}
+
+/** Xoá chờ (vd. Trang vừa vào được nhóm). */
+export function xoaChoVao(ma, id) {
+  const d = docChoVao();
+  if (!(`${ma}|${id}` in d)) return;
+  delete d[`${ma}|${id}`];
+  luuChoVao(d);
+}
+
+function luuChoVao(d) {
+  const tep = TEP_CHO();
+  fs.mkdirSync(path.dirname(tep), { recursive: true });
+  fs.writeFileSync(`${tep}.tam`, JSON.stringify(d, null, 1));
+  fs.renameSync(`${tep}.tam`, tep);
 }

@@ -67,6 +67,7 @@ export const TI_LE_TRAN_CHEO = 0.65;
 const MAC_DINH_CHEO = () => ({
   bat: true, nhom: [], kho: [], noiDung: 'tron', tiLeAI: 30,
   moiNgay: 15, moiLuot: 2, moiNhomNgay: 5, khongLapNgay: 2, boTrang: [],
+  lich: ['08:30', '11:30', '15:00', '19:30'], // chỉ dùng khi tắt nhịp (chạy theo mốc giờ)
 });
 
 export function cauHinhCheo(kc) {
@@ -79,6 +80,7 @@ export function cauHinhCheo(kc) {
     c[k] = c[k] !== null && c[k] !== '' && Number.isFinite(n) && n >= 0 ? n : md[k];
   }
   if (!['tron', 'kho', 'ai'].includes(c.noiDung)) c.noiDung = md.noiDung;
+  c.lich = Array.isArray(c.lich) ? c.lich.filter((m) => typeof m === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(m)) : md.lich;
   return c;
 }
 
@@ -90,7 +92,7 @@ export function nguonCheo(kc, trang) {
   if (c.bat === false || !c.nhom.some((u) => idNhom(u)) || c.boTrang.includes(trang?.ma)) return null;
   const tran = Math.floor(TI_LE_TRAN_CHEO * tranNgay(trang).binhLuan);
   return {
-    ...c, id: 'keu-goi-cheo', loai: 'keu-goi-cheo', ten: 'Kêu gọi tương tác chéo', bat: true, lich: [], chung: true,
+    ...c, id: 'keu-goi-cheo', loai: 'keu-goi-cheo', ten: 'Kêu gọi tương tác chéo', bat: true, lich: c.lich, chung: true,
     moiLuot: { binhLuan: c.moiLuot }, moiNgay: { binhLuan: Math.max(0, Math.min(c.moiNgay, tran)) },
     moiNgayCaiDat: c.moiNgay,
   };

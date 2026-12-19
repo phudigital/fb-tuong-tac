@@ -19,6 +19,21 @@ struct KhoaTuDo: CodingKey {
 }
 extension KeyedDecodingContainer where K == KhoaTuDo {
     func lay<T: Decodable>(_ k: String, _ macDinh: T) -> T { (try? decodeIfPresent(T.self, forKey: KhoaTuDo(k))) ?? macDinh }
+    /// Số nguyên dễ tính: nhận cả 5.0 (sửa tay / công cụ khác ghi số thực).
+    func laySo(_ k: String, _ macDinh: Int) -> Int {
+        if let n = try? decodeIfPresent(Int.self, forKey: KhoaTuDo(k)) { return n }
+        if let x = try? decodeIfPresent(Double.self, forKey: KhoaTuDo(k)), x.isFinite, x >= 0 { return Int(x) }
+        return macDinh
+    }
+    /// Danh sách chữ dễ tính: một mục sai kiểu chỉ bỏ mục đó, không mất cả danh sách.
+    func layDsChu(_ k: String, _ macDinh: [String] = []) -> [String] {
+        guard let ds = try? decodeIfPresent([ChuLong].self, forKey: KhoaTuDo(k)) else { return macDinh }
+        return ds.compactMap(\.s)
+    }
+}
+struct ChuLong: Decodable {
+    let s: String?
+    init(from d: Decoder) throws { s = try? d.singleValueContainer().decode(String.self) }
 }
 
 /// Một nguồn của Trang: bảng tin, nhóm, người bình luận bài của Trang (spec 5.1). Mặc định giống src/lib/nguon.mjs.
@@ -266,15 +281,16 @@ struct KeuGoiCheoCH: Codable, Hashable {
     var moiNhomNgay = 5
     var khongLapNgay = 2
     var boTrang: [String] = []
+    var lich = ["08:30", "11:30", "15:00", "19:30"]   // chỉ dùng khi tắt nhịp
     static let tiLeTran = 0.65
 
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: KhoaTuDo.self)
-        bat = c.lay("bat", true); nhom = c.lay("nhom", [String]()); kho = c.lay("kho", [String]())
-        noiDung = c.lay("noiDung", "tron"); tiLeAI = c.lay("tiLeAI", 30); moiNgay = c.lay("moiNgay", 15)
-        moiLuot = c.lay("moiLuot", 2); moiNhomNgay = c.lay("moiNhomNgay", 5); khongLapNgay = c.lay("khongLapNgay", 2)
-        boTrang = c.lay("boTrang", [String]())
+        bat = c.lay("bat", true); nhom = c.layDsChu("nhom"); kho = c.layDsChu("kho")
+        noiDung = c.lay("noiDung", "tron"); tiLeAI = c.laySo("tiLeAI", 30); moiNgay = c.laySo("moiNgay", 15)
+        moiLuot = c.laySo("moiLuot", 2); moiNhomNgay = c.laySo("moiNhomNgay", 5); khongLapNgay = c.laySo("khongLapNgay", 2)
+        boTrang = c.layDsChu("boTrang"); lich = c.layDsChu("lich", lich)
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: KhoaTuDo.self)
@@ -283,6 +299,7 @@ struct KeuGoiCheoCH: Codable, Hashable {
         try c.encode(tiLeAI, forKey: KhoaTuDo("tiLeAI")); try c.encode(moiNgay, forKey: KhoaTuDo("moiNgay"))
         try c.encode(moiLuot, forKey: KhoaTuDo("moiLuot")); try c.encode(moiNhomNgay, forKey: KhoaTuDo("moiNhomNgay"))
         try c.encode(khongLapNgay, forKey: KhoaTuDo("khongLapNgay")); try c.encode(boTrang, forKey: KhoaTuDo("boTrang"))
+        try c.encode(lich, forKey: KhoaTuDo("lich"))
     }
     static func gon(_ ds: [String]) -> [String] { ds.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
     var nhomHopLe: [String] { Self.gon(nhom).filter { NguonCH.soNhom($0) != nil } }
@@ -340,7 +357,9 @@ struct CauHinh: Codable, Hashable {
         if tat { try c.encodeNil(forKey: .soGheNgoai) } else { try c.encode(soGheNgoai, forKey: .soGheNgoai) }
         try c.encode(mcp, forKey: .mcp)
         try c.encode(lichNhip, forKey: .lichNhip)
-        try c.encode(keuGoiCheo, forKey: .keuGoiCheo)
+        var kc = keuGoiCheo
+        kc.boTrang = kc.boTrang.filter { m in trang.contains { $0.ma == m } } // bỏ mã Trang đã xoá
+        try c.encode(kc, forKey: .keuGoiCheo)
     }
 
     static func doc() -> (CauHinh, String?) {
@@ -409,6 +428,7 @@ struct CauHinh: Codable, Hashable {
         for u in KeuGoiCheoCH.gon(keuGoiCheo.nhom) where NguonCH.soNhom(u) == nil {
             ds.append("Kêu gọi chéo: link nhóm “\(u)” phải dạng https://www.facebook.com/groups/<số hoặc tên>")
         }
+        for m in keuGoiCheo.lich where !hopLe(m) { ds.append("Kêu gọi chéo: mốc giờ “\(m)” phải dạng HH:MM") }
         return ds
     }
 
@@ -416,8 +436,8 @@ struct CauHinh: Codable, Hashable {
     var canhBao: [String] {
         var ds: [String] = []
         for t in trang {
-            let tongBL = t.nguon.filter(\.bat).filter { $0.loai != "bai-minh" }.reduce(0) { $0 + $1.ngayBinhLuan }
-            if tongBL > t.tranNgay.binhLuan { ds.append("\(t.ten): tổng bình luận/ngày các nguồn (\(tongBL)) lớn hơn trần của Trang (\(t.tranNgay.binhLuan)) — trần sẽ chặn trước") }
+            let tongBL = t.nguon.filter(\.bat).filter { $0.loai != "bai-minh" }.reduce(0) { $0 + $1.ngayBinhLuan } + keuGoiCheo.hanThucTe(t)
+            if tongBL > t.tranNgay.binhLuan { ds.append("\(t.ten): tổng bình luận/ngày các nguồn, kể cả kêu gọi chéo (\(tongBL)), lớn hơn trần của Trang (\(t.tranNgay.binhLuan)) — trần sẽ chặn trước") }
             if t.tranNgay.binhLuan > 20 { ds.append("\(t.ten): trần \(t.tranNgay.binhLuan) bình luận/ngày khá cao, nên ≤ 20") }
             if t.nguon.contains(where: { $0.loai == "bai-minh" && $0.bat }) && t.url.isEmpty { ds.append("\(t.ten): nguồn “Người bình luận bài của Trang” cần Link Trang") }
         }
@@ -657,7 +677,7 @@ struct ManCauHinh: View {
             }
             Section("Nhóm (mỗi dòng một link)") {
                 TextEditor(text: dsDong($s.ch.keuGoiCheo.nhom)).font(.body.monospaced()).frame(minHeight: 110)
-                Text("\(kc.nhomHopLe.count) nhóm. Trang phải đã tham gia nhóm (bình luận được dưới tên Trang); nhóm Trang chưa vào thì bỏ qua 3 ngày rồi thử lại. Nhóm ít câu nhất hôm nay được chọn trước.")
+                Text("\(kc.nhomHopLe.count) nhóm. Trang chưa vào nhóm thì bộ máy tự bấm “Tham gia nhóm”; nhóm cần duyệt hoặc hỏi câu hỏi thì bỏ qua 3 ngày rồi thử lại (câu hỏi bạn tự trả lời). Nhóm ít câu nhất hôm nay được chọn trước.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Câu kêu gọi") {
@@ -689,6 +709,11 @@ struct ManCauHinh: View {
                     }
                 }
                 Text("Số câu thực tế = nhỏ hơn giữa cài đặt và 65% trần bình luận/ngày của Trang, và vẫn tính chung vào trần đó.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Giờ chạy") {
+                TextField("Mốc giờ (HH:MM, cách nhau dấu phẩy)", text: dsPhay($s.ch.keuGoiCheo.lich))
+                Text(s.ch.lichNhip.bat ? "Đang chạy theo nhịp: bộ máy tự rải lượt trong ngày, mốc giờ này không dùng." : "Đang tắt nhịp: mỗi Trang chạy một lượt kêu gọi ở mỗi mốc giờ trên.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
