@@ -31,7 +31,7 @@ export function locBaiNhom(bai, nguon) {
 }
 
 /** Chạy trong trình duyệt: tên nhóm + có nút "Tham gia nhóm" không. Chỉ đọc. */
-function docDauNhom(id) {
+export function docDauNhom(id) {
   const h1 = [...document.querySelectorAll('h1')].map((x) => (x.innerText || '').trim()).find((t) => t && t !== 'Facebook' && !/^Thông báo|^Notifications/.test(t));
   const aTen = [...document.querySelectorAll(`a[href*="/groups/${id}"]`)].map((a) => (a.innerText || '').trim()).find((t) => t.length > 2 && t.length < 120);
   const nut = [...document.querySelectorAll('[role="button"]')].some((b) =>

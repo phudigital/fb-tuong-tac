@@ -253,6 +253,45 @@ extension HanMucCH {
 }
 
 struct AICH: Codable, Hashable { var provider = "deepseek"; var apiKey = ""; var model = "" }
+
+/// Module chung "Kêu gọi tương tác chéo" (cfg.keuGoiCheo): áp cho mọi Trang, mặc định như cauHinhCheo ở src/lib/nguon.mjs.
+struct KeuGoiCheoCH: Codable, Hashable {
+    var bat = true
+    var nhom: [String] = []
+    var kho: [String] = []
+    var noiDung = "tron"
+    var tiLeAI = 30
+    var moiNgay = 15
+    var moiLuot = 2
+    var moiNhomNgay = 5
+    var khongLapNgay = 2
+    var boTrang: [String] = []
+    static let tiLeTran = 0.65
+
+    init() {}
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: KhoaTuDo.self)
+        bat = c.lay("bat", true); nhom = c.lay("nhom", [String]()); kho = c.lay("kho", [String]())
+        noiDung = c.lay("noiDung", "tron"); tiLeAI = c.lay("tiLeAI", 30); moiNgay = c.lay("moiNgay", 15)
+        moiLuot = c.lay("moiLuot", 2); moiNhomNgay = c.lay("moiNhomNgay", 5); khongLapNgay = c.lay("khongLapNgay", 2)
+        boTrang = c.lay("boTrang", [String]())
+    }
+    func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: KhoaTuDo.self)
+        try c.encode(bat, forKey: KhoaTuDo("bat")); try c.encode(Self.gon(nhom), forKey: KhoaTuDo("nhom"))
+        try c.encode(Self.gon(kho), forKey: KhoaTuDo("kho")); try c.encode(noiDung, forKey: KhoaTuDo("noiDung"))
+        try c.encode(tiLeAI, forKey: KhoaTuDo("tiLeAI")); try c.encode(moiNgay, forKey: KhoaTuDo("moiNgay"))
+        try c.encode(moiLuot, forKey: KhoaTuDo("moiLuot")); try c.encode(moiNhomNgay, forKey: KhoaTuDo("moiNhomNgay"))
+        try c.encode(khongLapNgay, forKey: KhoaTuDo("khongLapNgay")); try c.encode(boTrang, forKey: KhoaTuDo("boTrang"))
+    }
+    static func gon(_ ds: [String]) -> [String] { ds.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
+    var nhomHopLe: [String] { Self.gon(nhom).filter { NguonCH.soNhom($0) != nil } }
+    /// Số câu/ngày thực tế của một Trang: min(cài đặt, 65% trần bình luận/ngày); 0 khi tắt hoặc bỏ Trang.
+    func hanThucTe(_ t: TrangCH) -> Int {
+        if !bat || boTrang.contains(t.ma) || nhomHopLe.isEmpty { return 0 }
+        return max(0, min(moiNgay, Int((Self.tiLeTran * Double(t.tranNgay.binhLuan)).rounded(.down))))
+    }
+}
 struct GioCH: Codable, Hashable { var batDau = "06:30"; var ketThuc = "22:00" }
 /// lichNhip: chỉ app sửa công tắc bat; các khoá khác (batDau, ketThuc, nghi…) giữ nguyên khi lưu.
 struct NhipCH: Codable, Hashable {
@@ -273,8 +312,9 @@ struct CauHinh: Codable, Hashable {
     var soGheNgoai = SoGheNgoaiCH()   // hai ô trống = tắt (ghi null)
     var mcp = MCPCH()
     var lichNhip = NhipCH()
+    var keuGoiCheo = KeuGoiCheoCH()
 
-    enum CodingKeys: String, CodingKey { case ai, gioHoatDong, zalo, headless, trang, soGheNgoai, mcp, lichNhip }
+    enum CodingKeys: String, CodingKey { case ai, gioHoatDong, zalo, headless, trang, soGheNgoai, mcp, lichNhip, keuGoiCheo }
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -286,6 +326,7 @@ struct CauHinh: Codable, Hashable {
         soGheNgoai = (try? c.decodeIfPresent(SoGheNgoaiCH.self, forKey: .soGheNgoai)) ?? SoGheNgoaiCH()
         mcp = (try? c.decodeIfPresent(MCPCH.self, forKey: .mcp)) ?? MCPCH()
         lichNhip = (try? c.decodeIfPresent(NhipCH.self, forKey: .lichNhip)) ?? NhipCH()
+        keuGoiCheo = (try? c.decodeIfPresent(KeuGoiCheoCH.self, forKey: .keuGoiCheo)) ?? KeuGoiCheoCH()
     }
 
     func encode(to e: Encoder) throws {
@@ -299,6 +340,7 @@ struct CauHinh: Codable, Hashable {
         if tat { try c.encodeNil(forKey: .soGheNgoai) } else { try c.encode(soGheNgoai, forKey: .soGheNgoai) }
         try c.encode(mcp, forKey: .mcp)
         try c.encode(lichNhip, forKey: .lichNhip)
+        try c.encode(keuGoiCheo, forKey: .keuGoiCheo)
     }
 
     static func doc() -> (CauHinh, String?) {
@@ -364,6 +406,9 @@ struct CauHinh: Codable, Hashable {
         }
         let sc = soGheNgoai.script.trimmingCharacters(in: .whitespaces), lg = soGheNgoai.log.trimmingCharacters(in: .whitespaces)
         if sc.isEmpty != lg.isEmpty { ds.append("Sổ ghé chung: cần chọn đủ cả script lẫn tệp sổ (hoặc để trống cả hai)") }
+        for u in KeuGoiCheoCH.gon(keuGoiCheo.nhom) where NguonCH.soNhom(u) == nil {
+            ds.append("Kêu gọi chéo: link nhóm “\(u)” phải dạng https://www.facebook.com/groups/<số hoặc tên>")
+        }
         return ds
     }
 
@@ -378,6 +423,9 @@ struct CauHinh: Codable, Hashable {
         }
         let fm = FileManager.default
         for p in [soGheNgoai.script, soGheNgoai.log] where !p.isEmpty && !fm.fileExists(atPath: p) { ds.append("Sổ ghé chung: không thấy tệp \(p)") }
+        let kc = keuGoiCheo
+        if kc.bat && kc.nhomHopLe.isEmpty { ds.append("Kêu gọi chéo: đang bật nhưng chưa có nhóm nào") }
+        if kc.bat && kc.noiDung == "kho" && KeuGoiCheoCH.gon(kc.kho).isEmpty { ds.append("Kêu gọi chéo: chế độ “chỉ kho” nhưng kho chưa có câu") }
         return ds
     }
 }
@@ -426,7 +474,7 @@ final class SoanCauHinh: ObservableObject {
     func napLai() {
         let (c, l) = CauHinh.doc()
         ch = c; goc = c; thongBao = l
-        if chonTrang != "__chung" && !c.trang.contains(where: { $0.ma == chonTrang }) { chonTrang = "__chung" }
+        if chonTrang != "__chung" && chonTrang != "__cheo" && !c.trang.contains(where: { $0.ma == chonTrang }) { chonTrang = "__chung" }
     }
 }
 
@@ -466,6 +514,7 @@ struct ManCauHinh: View {
                         VStack(alignment: .leading, spacing: 2) {
                             nhomMuc("Chung")
                             dongMuc("AI, giờ chạy, tuỳ chọn", icon: "slider.horizontal.3", ma: "__chung")
+                            dongMuc("Kêu gọi tương tác chéo", icon: "megaphone", ma: "__cheo")
                             nhomMuc("Trang").padding(.top, 10)
                             ForEach(s.ch.trang) { t in
                                 dongMuc(t.ten.isEmpty ? t.ma : t.ten, icon: t.bat ? "flag.fill" : "flag.slash", ma: t.ma)
@@ -479,7 +528,7 @@ struct ManCauHinh: View {
                         Button { themTrang() } label: { Label("Thêm Trang", systemImage: "plus") }
                         Spacer()
                         Button(role: .destructive) { xoaTrang() } label: { Image(systemName: "minus") }
-                            .disabled(s.chonTrang == nil || s.chonTrang == "__chung")
+                            .disabled(s.chonTrang == nil || s.chonTrang == "__chung" || s.chonTrang == "__cheo")
                     }
                     .buttonStyle(.borderless).padding(8)
                 }
@@ -490,6 +539,8 @@ struct ManCauHinh: View {
                     if let ma = s.chonTrang, ma != "__chung", let i = s.ch.trang.firstIndex(where: { $0.ma == ma }) {
                         FormTrang(t: $s.ch.trang[i], laMoi: !s.goc.trang.contains { $0.ma == ma })
                             .id(ma)
+                    } else if s.chonTrang == "__cheo" {
+                        formCheo
                     } else {
                         formChung
                     }
@@ -591,6 +642,54 @@ struct ManCauHinh: View {
                 }
                 .disabled(!s.nodeDangDung.hasPrefix("/"))
                 if let c = s.daChep { Text(c).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(4) }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    var formCheo: some View {
+        let kc = s.ch.keuGoiCheo
+        return Form {
+            Section("Kêu gọi tương tác chéo — dùng chung cho mọi Trang") {
+                Toggle("Bật", isOn: $s.ch.keuGoiCheo.bat)
+                Text("Mỗi Trang để lại một câu kêu gọi theo dõi chéo dưới các bài giao lưu trong các nhóm dưới đây. Ai ghé Trang và bình luận sẽ được nguồn “Người bình luận bài của Trang” ghé lại, theo dõi lại.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Nhóm (mỗi dòng một link)") {
+                TextEditor(text: dsDong($s.ch.keuGoiCheo.nhom)).font(.body.monospaced()).frame(minHeight: 110)
+                Text("\(kc.nhomHopLe.count) nhóm. Trang phải đã tham gia nhóm (bình luận được dưới tên Trang); nhóm Trang chưa vào thì bỏ qua 3 ngày rồi thử lại. Nhóm ít câu nhất hôm nay được chọn trước.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Câu kêu gọi") {
+                Picker("Lấy câu", selection: $s.ch.keuGoiCheo.noiDung) {
+                    Text("Kho + AI viết thêm").tag("tron")
+                    Text("Chỉ kho").tag("kho")
+                    Text("Chỉ AI viết").tag("ai")
+                }
+                if kc.noiDung == "tron" {
+                    Stepper("AI viết khoảng \(kc.tiLeAI)% số câu (kho cạn thì AI viết bù)", value: $s.ch.keuGoiCheo.tiLeAI, in: 0...100, step: 10)
+                }
+                Stepper("Một câu trong kho không dùng lại (mọi Trang) trong \(kc.khongLapNgay) ngày", value: $s.ch.keuGoiCheo.khongLapNgay, in: 0...30)
+                TextEditor(text: dsDong($s.ch.keuGoiCheo.kho)).frame(minHeight: 240)
+                Text("\(KeuGoiCheoCH.gon(kc.kho).count) câu trong kho, mỗi dòng một câu. AI viết câu mới theo tinh thần các câu này. Câu có link, số điện thoại, hashtag, mời nhắn tin hoặc dài quá 200 ký tự sẽ bị bỏ.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Số câu") {
+                Stepper("Mỗi Trang tối đa \(kc.moiNgay) câu/ngày", value: $s.ch.keuGoiCheo.moiNgay, in: 0...40)
+                Stepper("Mỗi lượt tối đa \(kc.moiLuot) câu", value: $s.ch.keuGoiCheo.moiLuot, in: 1...5)
+                Stepper("Mỗi nhóm tối đa \(kc.moiNhomNgay) câu/ngày (của một Trang)", value: $s.ch.keuGoiCheo.moiNhomNgay, in: 1...20)
+                ForEach(s.ch.trang) { t in
+                    Toggle(isOn: Binding(
+                        get: { !s.ch.keuGoiCheo.boTrang.contains(t.ma) },
+                        set: { on in
+                            s.ch.keuGoiCheo.boTrang.removeAll { $0 == t.ma }
+                            if !on { s.ch.keuGoiCheo.boTrang.append(t.ma) }
+                        })) {
+                        Text("\(t.ten.isEmpty ? t.ma : t.ten)") + Text("  thực tế \(kc.hanThucTe(t)) câu/ngày · 65% trần là \(Int((KeuGoiCheoCH.tiLeTran * Double(t.tranNgay.binhLuan)).rounded(.down)))").foregroundColor(.secondary)
+                    }
+                }
+                Text("Số câu thực tế = nhỏ hơn giữa cài đặt và 65% trần bình luận/ngày của Trang, và vẫn tính chung vào trần đó.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

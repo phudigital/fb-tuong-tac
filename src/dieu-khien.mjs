@@ -57,7 +57,7 @@ function trangThaiNguon(t, n, so, loiHom, nhip) {
   };
 }
 
-const TEN_LOAI = { 'bang-tin': 'Bảng tin', 'bai-minh': 'Người bình luận bài Trang', 'nhom-feed': 'Feed nhóm' };
+const TEN_LOAI = { 'bang-tin': 'Bảng tin', 'bai-minh': 'Người bình luận bài Trang', 'nhom-feed': 'Feed nhóm', 'keu-goi-cheo': 'Kêu gọi chéo' };
 const tenNgan = (n) => TEN_LOAI[n.loai] ?? n.ten;
 
 /** Trang: lượt kế sớm nhất trong các nguồn, lượt vừa mới nhất (kèm tên nguồn). */

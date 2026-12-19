@@ -2,7 +2,7 @@
 // Đọc cấu hình, điền mặc định an toàn, kiểm hợp lệ, tính hạn mức ba tầng.
 import { docSo, demHomNay } from './so-ghi.mjs';
 
-export const LOAI_NGUON = ['bang-tin', 'nhom', 'bai-minh', 'nhom-feed'];
+export const LOAI_NGUON = ['bang-tin', 'nhom', 'bai-minh', 'nhom-feed', 'keu-goi-cheo'];
 export const CHE_DO_NHOM = ['tuong-tac', 'ghe', 'ca-hai'];
 
 const MAC_DINH_TRAN = { binhLuan: 15, camXuc: 40, ghe: 10 };
@@ -61,7 +61,38 @@ export function khongGheLai(trang) {
   return Number.isFinite(n) && n >= 0 ? n : 14;
 }
 
+/** Khối cấu hình chung "Kêu gọi tương tác chéo" (cfg.keuGoiCheo), gắn vào từng Trang lúc đọc cấu hình. */
+export const CHEO = Symbol.for('xkfb.keuGoiCheo');
+export const TI_LE_TRAN_CHEO = 0.65;
+const MAC_DINH_CHEO = () => ({
+  bat: true, nhom: [], kho: [], noiDung: 'tron', tiLeAI: 30,
+  moiNgay: 15, moiLuot: 2, moiNhomNgay: 5, khongLapNgay: 2, boTrang: [],
+});
+
+export function cauHinhCheo(kc) {
+  return dien(MAC_DINH_CHEO(), laObj(kc) ? kc : {});
+}
+
+/** Nguồn ảo của một Trang; null khi module tắt, Trang bị loại, hoặc chưa có nhóm.
+ *  Hạn ngày = min(moiNgay, 65% trần bình luận/ngày của Trang). */
+export function nguonCheo(kc, trang) {
+  if (!laObj(kc)) return null;
+  const c = cauHinhCheo(kc);
+  if (c.bat === false || !c.nhom.some((u) => idNhom(u)) || c.boTrang.includes(trang?.ma)) return null;
+  const tran = Math.floor(TI_LE_TRAN_CHEO * tranNgay(trang).binhLuan);
+  return {
+    ...c, id: 'keu-goi-cheo', loai: 'keu-goi-cheo', ten: 'Kêu gọi tương tác chéo', bat: true, lich: [], chung: true,
+    moiLuot: { binhLuan: c.moiLuot }, moiNgay: { binhLuan: Math.max(0, Math.min(c.moiNgay, tran)) },
+    moiNgayCaiDat: c.moiNgay,
+  };
+}
+
 export function dsNguon(trang) {
+  const cheo = nguonCheo(trang?.[CHEO], trang);
+  return cheo ? [...dsNguonRieng(trang), cheo] : dsNguonRieng(trang);
+}
+
+function dsNguonRieng(trang) {
   if (!Array.isArray(trang?.nguon)) {
     return [dien({ id: 'bang-tin', loai: 'bang-tin', bat: true, lich: [], ...MAC_DINH['bang-tin']() }, {
       lich: trang?.lich, moiLuot: trang?.moiLuot, moiNgay: trang?.moiNgay,
@@ -160,6 +191,7 @@ export function hanMuc(trang, nguon, dong = docSo(), now = new Date()) {
 export function conViec(nguon, han) {
   if (nguon.loai === 'bang-tin') return han.camXuc > 0;
   if (nguon.loai === 'bai-minh') return han.ghe > 0;
+  if (nguon.loai === 'keu-goi-cheo') return han.binhLuan > 0;
   if (nguon.loai === 'nhom-feed') return (nguon.chiBinhLuan ? han.binhLuan : han.camXuc) > 0;
   if (nguon.loai === 'nhom') {
     const tuongTac = nguon.cheDo !== 'ghe' && (nguon.chiBinhLuan ? han.binhLuan : han.camXuc) > 0;

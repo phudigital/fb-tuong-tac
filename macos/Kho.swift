@@ -136,6 +136,7 @@ struct NguonTT: Codable, Hashable, Identifiable {
         case "bang-tin": return "newspaper"
         case "bai-minh": return "bubble.left.and.bubble.right"
         case "nhom-feed": return "rectangle.stack.person.crop"
+        case "keu-goi-cheo": return "megaphone"
         default: return "person.3"
         }
     }
@@ -144,6 +145,7 @@ struct NguonTT: Codable, Hashable, Identifiable {
         case "bang-tin": return "Bảng tin"
         case "bai-minh": return "Người bình luận bài của Trang"
         case "nhom-feed": return "Feed nhóm"
+        case "keu-goi-cheo": return "Kêu gọi tương tác chéo"
         default: return ten
         }
     }

@@ -55,6 +55,7 @@ export function loaiChinh(nguon) {
     case 'bang-tin': return ['camXuc'];
     case 'bai-minh': return ['ghe'];
     case 'nhom-feed': return [tt];
+    case 'keu-goi-cheo': return ['binhLuan'];
     case 'nhom':
       if (nguon.cheDo === 'ghe') return ['ghe'];
       if (nguon.cheDo === 'ca-hai') return [tt, 'ghe'];

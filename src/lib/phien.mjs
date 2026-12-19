@@ -11,8 +11,9 @@ import * as bangTin from '../nguon/bang-tin.mjs';
 import * as baiMinh from '../nguon/bai-minh.mjs';
 import * as nhomFeed from '../nguon/nhom-feed.mjs';
 import * as nhom from '../nguon/nhom.mjs';
+import * as keuGoiCheo from '../nguon/keu-goi-cheo.mjs';
 
-export const CHAY = { 'bang-tin': bangTin.chay, 'bai-minh': baiMinh.chay, nhom: nhom.chay, 'nhom-feed': nhomFeed.chay };
+export const CHAY = { 'bang-tin': bangTin.chay, 'bai-minh': baiMinh.chay, nhom: nhom.chay, 'nhom-feed': nhomFeed.chay, 'keu-goi-cheo': keuGoiCheo.chay };
 
 /** Nhãn nhật ký: [ma][nguon] hoặc [ma][mcp→nguon]; thêm [thử] khi chạy thử. */
 export function nhanNhatKy(ma, nguonId, { thu = false, nhan = 'lich' } = {}) {
