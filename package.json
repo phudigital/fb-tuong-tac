@@ -15,7 +15,7 @@
     "lich": "node src/lich.mjs",
     "tinh-trang": "node src/tinh-trang.mjs",
     "mcp": "node src/mcp.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --import ./tests/don-tam.mjs --test tests/*.test.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
