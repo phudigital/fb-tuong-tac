@@ -64,6 +64,7 @@ struct TrangTT: Codable, Hashable, Identifiable {
     let binhLuanGanDay: [BinhLuanGan]
     let tranNgay: [String: [Int]]?    // {binhLuan:[đã, trần], camXuc:[…], ghe:[…]}
     let nguon: [NguonTT]?
+    let mood: MoodTT?                 // nil: Trang không mood, hoặc bộ máy bản cũ
     var id: String { ma }
     func tran(_ k: String) -> (Int, Int)? {
         guard let v = tranNgay?[k], v.count == 2 else { return nil }

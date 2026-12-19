@@ -186,6 +186,8 @@ struct TrangCH: Codable, Hashable, Identifiable {
     var tranNgay = TranNgayCH()
     var khongGheLaiTrongNgay = 14
     var nguon: [NguonCH] = [NguonCH.moi("bang-tin")]
+    var mood = ""                    // mã mood; rỗng = không dùng mood
+    var chinhRieng: [String] = []    // ô Trang tự giữ số riêng: "tranNgay.binhLuan", "nguon.<id>.moiNgay.camXuc"…
     var id: String { ma }
 
     init() {}
@@ -195,6 +197,7 @@ struct TrangCH: Codable, Hashable, Identifiable {
         gioiThieu = c.lay("gioiThieu", ""); giongVan = c.lay("giongVan", ""); chuDeUuTien = c.lay("chuDeUuTien", [String]())
         tranNgay = c.lay("tranNgay", TranNgayCH())
         khongGheLaiTrongNgay = c.lay("khongGheLaiTrongNgay", 14)
+        mood = c.lay("mood", ""); chinhRieng = c.layDsChu("chinhRieng")
         if let ds = try? c.decodeIfPresent([NguonCH].self, forKey: KhoaTuDo("nguon")) {
             nguon = ds
         } else {
@@ -215,6 +218,8 @@ struct TrangCH: Codable, Hashable, Identifiable {
         try g("ma", ma); try g("ten", ten); try g("url", url); try g("bat", bat)
         try g("gioiThieu", gioiThieu); try g("giongVan", giongVan); try g("chuDeUuTien", chuDeUuTien)
         try g("tranNgay", tranNgay); try g("khongGheLaiTrongNgay", khongGheLaiTrongNgay); try g("nguon", nguon)
+        // Luôn ghi (kể cả rỗng) để phép ghép trong ghi() xoá giá trị cũ.
+        try g("mood", mood); try g("chinhRieng", Array(Set(chinhRieng)).sorted())
         if let bt = nguon.first(where: { $0.loai == "bang-tin" }) {
             try g("lich", bt.lich)
             try g("moiLuot", MoiLuotCH(cuon: bt.cuon, binhLuan: bt.luotBinhLuan, camXuc: bt.luotCamXuc))
@@ -330,8 +335,9 @@ struct CauHinh: Codable, Hashable {
     var mcp = MCPCH()
     var lichNhip = NhipCH()
     var keuGoiCheo = KeuGoiCheoCH()
+    var mood: [MoodCH] = []           // mood tự tạo + bản sửa của mood có sẵn (trùng mã)
 
-    enum CodingKeys: String, CodingKey { case ai, gioHoatDong, zalo, headless, trang, soGheNgoai, mcp, lichNhip, keuGoiCheo }
+    enum CodingKeys: String, CodingKey { case ai, gioHoatDong, zalo, headless, trang, soGheNgoai, mcp, lichNhip, keuGoiCheo, mood }
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -344,6 +350,7 @@ struct CauHinh: Codable, Hashable {
         mcp = (try? c.decodeIfPresent(MCPCH.self, forKey: .mcp)) ?? MCPCH()
         lichNhip = (try? c.decodeIfPresent(NhipCH.self, forKey: .lichNhip)) ?? NhipCH()
         keuGoiCheo = (try? c.decodeIfPresent(KeuGoiCheoCH.self, forKey: .keuGoiCheo)) ?? KeuGoiCheoCH()
+        mood = ((try? c.decodeIfPresent([MoodLong].self, forKey: .mood)) ?? nil)?.compactMap(\.m) ?? []
     }
 
     func encode(to e: Encoder) throws {
@@ -360,11 +367,16 @@ struct CauHinh: Codable, Hashable {
         var kc = keuGoiCheo
         kc.boTrang = kc.boTrang.filter { m in trang.contains { $0.ma == m } } // bỏ mã Trang đã xoá
         try c.encode(kc, forKey: .keuGoiCheo)
+        try c.encode(mood, forKey: .mood)
     }
 
     static func doc() -> (CauHinh, String?) {
         guard let data = FileManager.default.contents(atPath: MoiTruong.tepCauHinh) else { return (CauHinh(), "Chưa có tệp cấu hình — điền rồi bấm Lưu.") }
-        do { return (try JSONDecoder().decode(CauHinh.self, from: data), nil) } catch {
+        do {
+            var c = try JSONDecoder().decode(CauHinh.self, from: data)
+            c.apMood()   // biểu mẫu giữ con số thật, để goc và ch bắt đầu bằng nhau
+            return (c, nil)
+        } catch {
             return (CauHinh(), "config.json hỏng: \(error.localizedDescription)")
         }
     }
@@ -429,6 +441,15 @@ struct CauHinh: Codable, Hashable {
             ds.append("Kêu gọi chéo: link nhóm “\(u)” phải dạng https://www.facebook.com/groups/<số hoặc tên>")
         }
         for m in keuGoiCheo.lich where !hopLe(m) { ds.append("Kêu gọi chéo: mốc giờ “\(m)” phải dạng HH:MM") }
+        var maMood = Set<String>()
+        for m in mood {
+            if m.ma.range(of: "^[a-z0-9-]+$", options: .regularExpression) == nil { ds.append("Mã mood “\(m.ma)” chỉ gồm chữ thường không dấu, số, gạch nối") }
+            if !maMood.insert(m.ma).inserted { ds.append("Trùng mã mood \(m.ma)") }
+            if m.ten.trimmingCharacters(in: .whitespaces).isEmpty { ds.append("Mood \(m.ma) chưa có tên") }
+            for x in Mood.tran where !m.thieu.contains("tranNgay.\(x.khoa)") && m.tranNgay[keyPath: x.kp] > x.toiDa {
+                ds.append("Mood \(m.ten.isEmpty ? m.ma : m.ten): trần \(x.nhan.lowercased()) không được quá \(x.toiDa)")
+            }
+        }
         return ds
     }
 
@@ -439,6 +460,7 @@ struct CauHinh: Codable, Hashable {
             let tongBL = t.nguon.filter(\.bat).filter { $0.loai != "bai-minh" }.reduce(0) { $0 + $1.ngayBinhLuan } + keuGoiCheo.hanThucTe(t)
             if tongBL > t.tranNgay.binhLuan { ds.append("\(t.ten): tổng bình luận/ngày các nguồn, kể cả kêu gọi chéo (\(tongBL)), lớn hơn trần của Trang (\(t.tranNgay.binhLuan)) — trần sẽ chặn trước") }
             if t.tranNgay.binhLuan > 20 { ds.append("\(t.ten): trần \(t.tranNgay.binhLuan) bình luận/ngày khá cao, nên ≤ 20") }
+            if !t.mood.isEmpty && timMood(t.mood) == nil { ds.append("\(t.ten): mood “\(t.mood)” không còn — Trang đang chạy bằng số riêng") }
             if t.nguon.contains(where: { $0.loai == "bai-minh" && $0.bat }) && t.url.isEmpty { ds.append("\(t.ten): nguồn “Người bình luận bài của Trang” cần Link Trang") }
         }
         let fm = FileManager.default
