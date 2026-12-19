@@ -74,8 +74,8 @@ test('không có bài mới trong 15 ngày → không tương tác nhưng vẫn 
   assert.deepEqual(t.goi, ['theo-doi']);
 });
 
-test('đã theo dõi từ trước / không có nút / bấm hỏng → không ghi theo_doi, không tính lỗi, lượt vẫn ghé', async () => {
-  for (const kq of ['da-theo-doi', 'khong-co-nut', new Error('nút biến mất')]) {
+test('không có nút / bấm hỏng → không ghi theo_doi, không tính lỗi, lượt vẫn ghé', async () => {
+  for (const kq of ['khong-co-nut', new Error('nút biến mất')]) {
     const t = taoPhien({ ketQuaTheoDoi: kq });
     assert.equal(await gheMot(t.phien, AN), 'ghe');
     assert.ok(!t.so.some((x) => x.loai === 'theo_doi'));
@@ -118,20 +118,20 @@ test('theoDoiBu: người đã ghé (nguồn bài của Trang) đang theo dõi T
   const { theoDoiBu } = await import('../src/lib/theo-doi.mjs');
   const L = (x) => `https://www.facebook.com/${x}`;
   const so = [
-    { ts: '2026-12-10T01:00:00Z', trang: 'fb-a', nguon: 'bai-minh', loai: 'ghe', khoa: L('an'), tacGia: 'An' },
-    { ts: '2026-12-10T01:00:00Z', trang: 'fb-a', nguon: 'bai-minh', loai: 'ghe', khoa: L('profile.php?id=7'), khoaKhac: L('binh'), tacGia: 'Bình' },
-    { ts: '2026-12-10T01:00:00Z', trang: 'fb-a', nguon: 'bai-minh', loai: 'ghe', khoa: L('chi'), tacGia: 'Chi' },
-    { ts: '2026-12-11T01:00:00Z', trang: 'fb-a', nguon: 'bai-minh', loai: 'theo_doi', khoa: L('chi'), tacGia: 'Chi' },
-    { ts: '2026-12-10T01:00:00Z', trang: 'fb-a', nguon: 'bang-tin', loai: 'ghe', khoa: L('dung'), tacGia: 'Dũng' },
+    { ts: '2026-12-10T01:00:00Z', trang: 'fb-c', nguon: 'bai-minh', loai: 'ghe', khoa: L('an'), tacGia: 'An' },
+    { ts: '2026-12-10T01:00:00Z', trang: 'fb-c', nguon: 'bai-minh', loai: 'ghe', khoa: L('profile.php?id=7'), khoaKhac: L('binh'), tacGia: 'Bình' },
+    { ts: '2026-12-10T01:00:00Z', trang: 'fb-c', nguon: 'bai-minh', loai: 'ghe', khoa: L('chi'), tacGia: 'Chi' },
+    { ts: '2026-12-11T01:00:00Z', trang: 'fb-c', nguon: 'bai-minh', loai: 'theo_doi', khoa: L('chi'), tacGia: 'Chi' },
+    { ts: '2026-12-10T01:00:00Z', trang: 'fb-c', nguon: 'bang-tin', loai: 'ghe', khoa: L('dung'), tacGia: 'Dũng' },
     { ts: '2026-12-10T01:00:00Z', trang: 'fb-b', nguon: 'bai-minh', loai: 'ghe', khoa: L('em'), tacGia: 'Em' },
-    { ts: '2026-12-10T01:00:00Z', trang: 'fb-a', nguon: 'bai-minh', loai: 'ghe', khoa: L('giang'), tacGia: 'Giang' },
-    { ts: '2026-12-12T01:00:00Z', trang: 'fb-a', nguon: 'bai-minh', loai: 'ghe', khoa: L('an'), tacGia: 'An' },
+    { ts: '2026-12-10T01:00:00Z', trang: 'fb-c', nguon: 'bai-minh', loai: 'ghe', khoa: L('giang'), tacGia: 'Giang' },
+    { ts: '2026-12-12T01:00:00Z', trang: 'fb-c', nguon: 'bai-minh', loai: 'ghe', khoa: L('an'), tacGia: 'An' },
   ];
   const moi = [];
   const goi = [];
   const nhatKy = [];
   const phien = {
-    trang: { ma: 'fb-a' }, nguon: { id: 'bai-minh', theoDoiBu: 2 }, thu: false,
+    trang: { ma: 'fb-c' }, nguon: { id: 'bai-minh', theoDoiBu: 2 }, thu: false,
     nguoiTheoDoi: new Set([L('an'), L('binh'), L('chi'), L('dung'), L('em')]),
     page: { goto: async (u) => goi.push(`mo:${u}`) },
     ghi: (s) => nhatKy.push(s), ghiSo: (m) => moi.push(m),
@@ -146,11 +146,11 @@ test('theoDoiBu: người đã ghé (nguồn bài của Trang) đang theo dõi T
 
 test('theoDoiBu: đã theo dõi sẵn → ghi theo_doi (để lần sau khỏi mở lại); thử / không có danh sách → không làm gì; bị chặn → dừng', async () => {
   const { theoDoiBu } = await import('../src/lib/theo-doi.mjs');
-  const so = [{ ts: '2026-12-10T01:00:00Z', trang: 'fb-a', nguon: 'bai-minh', loai: 'ghe', khoa: 'https://www.facebook.com/an', tacGia: 'An' },
-    { ts: '2026-12-10T01:00:00Z', trang: 'fb-a', nguon: 'bai-minh', loai: 'ghe', khoa: 'https://www.facebook.com/binh', tacGia: 'Bình' }];
+  const so = [{ ts: '2026-12-10T01:00:00Z', trang: 'fb-c', nguon: 'bai-minh', loai: 'ghe', khoa: 'https://www.facebook.com/an', tacGia: 'An' },
+    { ts: '2026-12-10T01:00:00Z', trang: 'fb-c', nguon: 'bai-minh', loai: 'ghe', khoa: 'https://www.facebook.com/binh', tacGia: 'Bình' }];
   const tao = (extra = {}) => {
     const moi = [];
-    const phien = { trang: { ma: 'fb-a' }, nguon: { id: 'bai-minh' }, thu: false, nguoiTheoDoi: new Set(['https://www.facebook.com/an', 'https://www.facebook.com/binh']), page: { goto: async () => {} }, ghi: () => {}, ghiSo: (m) => moi.push(m), ...extra };
+    const phien = { trang: { ma: 'fb-c' }, nguon: { id: 'bai-minh' }, thu: false, nguoiTheoDoi: new Set(['https://www.facebook.com/an', 'https://www.facebook.com/binh']), page: { goto: async () => {} }, ghi: () => {}, ghiSo: (m) => moi.push(m), ...extra };
     return { phien, moi };
   };
   const a = tao();
@@ -163,4 +163,26 @@ test('theoDoiBu: đã theo dõi sẵn → ghi theo_doi (để lần sau khỏi m
   }
   const c = tao();
   await assert.rejects(() => theoDoiBu(c.phien, { so, cc: { theoDoiNguoi: async () => 'theo-doi', kiemBiChan: async () => 'checkpoint', ngu: async () => {} } }), /checkpoint/);
+});
+
+test('ghé: đã theo dõi sẵn → ghi theo_doi; không có nút → ghi chờ 14 ngày; theoDoiBu bỏ người vừa xét trong lượt và người chờ', async () => {
+  const { theoDoiBu } = await import('../src/lib/theo-doi.mjs');
+  const a = taoPhien({ ketQuaTheoDoi: 'da-theo-doi' });
+  await gheMot(a.phien, AN);
+  assert.equal(a.so.find((x) => x.loai === 'theo_doi')?.ghiChu, 'đã theo dõi từ trước');
+  const L = (x) => `https://www.facebook.com/${x}`;
+  const b = taoPhien({ ketQuaTheoDoi: 'khong-co-nut', theoDoi: new Set([AN.link, L('binh'), L('chi')]) });
+  await gheMot(b.phien, AN);
+  const so = ['an', 'binh', 'chi'].map((x) => ({ ts: '2026-12-10T01:00:00Z', trang: 'fb-a', nguon: 'bai-minh', loai: 'ghe', khoa: L(x), tacGia: x }));
+  const mo = [];
+  b.phien.page.goto = async (u) => mo.push(u);
+  b.phien.nguoiTheoDoi = new Set([AN.link, L('binh'), L('chi')]);
+  b.phien.daXetTheoDoi = new Set([L('binh')]);
+  const cc = { theoDoiNguoi: async () => 'khong-co-nut', kiemBiChan: async () => null, ngu: async () => {} };
+  await theoDoiBu(b.phien, { cc, so });
+  assert.deepEqual(mo, [L('chi')], 'An đang chờ 14 ngày (không có nút), Bình vừa xét trong lượt');
+  mo.length = 0;
+  b.phien.daXetTheoDoi = new Set();
+  await theoDoiBu(b.phien, { cc, so });
+  assert.deepEqual(mo, [L('binh')], 'Chi vừa không có nút → chờ; Bình được mở');
 });

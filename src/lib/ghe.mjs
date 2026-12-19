@@ -7,7 +7,7 @@ import { goiAI, bocJSON, taoPromptGhe, chuanHoaGhe } from './cham-bai.mjs';
 import { daGhe, chuanHoaNguoi, cauGanDay } from './so-ghi.mjs';
 import { khongGheLai } from './nguon.mjs';
 import { kiemNgoai, ghiNgoai, ghiBuNgoai } from './so-ghe-ngoai.mjs';
-import { theoDoiNguoi } from './theo-doi.mjs';
+import { theoDoiNguoi, ghiChoTheoDoi } from './theo-doi.mjs';
 
 const TUOI_BAI_TOI_DA = 30; // ngày
 
@@ -105,12 +105,19 @@ export async function gheMot(phien, nguoi) {
     const ds = phien.nguoiTheoDoi;
     if (!nguon.theoDoiLai || !ds || !(ds.has(link) || (khoaKhac && ds.has(khoaKhac)))) return;
     if (thu) return phien.ghi(`(thử) sẽ theo dõi lại ${nguoi.ten}`);
+    (phien.daXetTheoDoi ||= new Set()).add(link);
+    if (khoaKhac) phien.daXetTheoDoi.add(khoaKhac);
     const kq = await Promise.resolve().then(() => cc.theoDoiNguoi(page)).catch((e) => `lỗi: ${e.message}`);
     if (kq === 'theo-doi') {
       phien.ghi(`theo dõi lại ${nguoi.ten}`);
       phien.ghiSo({ loai: 'theo_doi', khoa: khoaKhac || link, khoaKhac: khoaKhac ? link : undefined, tacGia: nguoi.ten, ghiChu: 'người này đang theo dõi Trang' });
-    } else if (kq === 'da-theo-doi') phien.ghi(`đã theo dõi ${nguoi.ten} từ trước`);
-    else phien.ghi(`không theo dõi lại được ${nguoi.ten}: ${kq === 'khong-co-nut' ? 'trang không có nút Theo dõi' : kq === 'khong-ro' ? 'bấm rồi nhưng nút không đổi' : kq}`);
+    } else if (kq === 'da-theo-doi') {
+      phien.ghi(`đã theo dõi ${nguoi.ten} từ trước`);
+      phien.ghiSo({ loai: 'theo_doi', khoa: khoaKhac || link, khoaKhac: khoaKhac ? link : undefined, tacGia: nguoi.ten, ghiChu: 'đã theo dõi từ trước' });
+    } else {
+      ghiChoTheoDoi(trang.ma, [link, khoaKhac]);
+      phien.ghi(`không theo dõi lại được ${nguoi.ten}: ${kq === 'khong-co-nut' ? 'trang không có nút Theo dõi' : kq === 'khong-ro' ? 'bấm rồi nhưng nút không đổi' : kq}`);
+    }
   };
   const boQua = async (lyDo, { ghiNgoaiBoQua = true, theoDoi = false } = {}) => {
     if (theoDoi) await theoDoiLai();

@@ -10,6 +10,22 @@ import { chuanHoaNguoi, docSo } from './so-ghi.mjs';
 const THU_MUC = path.join(DATA, 'theo-doi');
 const NUT_THEO_DOI = '[role="button"][aria-label="Theo dõi"]'; // nút ở đầu trang cá nhân (nút trong bài có tên người kèm theo)
 const NUT_DANG_THEO_DOI = '[role="button"][aria-label="Đang theo dõi"]';
+const CHO_THU_LAI = 14; // ngày: trang không có nút Theo dõi thì 14 ngày sau mới thử lại
+const tepCho = (ma) => path.join(THU_MUC, `${ma}-cho.json`);
+const docCho = (ma) => {
+  try {
+    return JSON.parse(fs.readFileSync(tepCho(ma), 'utf8')) || {};
+  } catch {
+    return {};
+  }
+};
+/** Ghi nhớ người không theo dõi lại được (không có nút / bấm không ăn) để không mở lại trong 14 ngày. */
+export function ghiChoTheoDoi(ma, khoa, now = new Date()) {
+  const cho = docCho(ma);
+  for (const k of khoa.filter(Boolean)) cho[k] = now.toISOString();
+  fs.mkdirSync(THU_MUC, { recursive: true });
+  fs.writeFileSync(tepCho(ma), JSON.stringify(cho));
+}
 const DAU_TRANG_Y = 1000; // px: nút nằm trong phần đầu trang cá nhân
 
 const laLinkNguoiDon = (u) => /^https:\/\/www\.facebook\.com\/(profile\.php\?id=\d+|[A-Za-z0-9.]+)$/.test(u);
@@ -90,13 +106,17 @@ export async function theoDoiBu(phien, { cc = {}, so = docSo() } = {}) {
   const kiem = cc.kiemBiChan || kiemBiChan;
   const cho = cc.ngu || nguNgauNhien;
   const cuaTrang = so.filter((d) => d.trang === trang.ma);
+  const choThu = docCho(trang.ma);
+  const tu = Date.now() - CHO_THU_LAI * 86400_000;
+  const dangCho = (k) => choThu[k] && new Date(choThu[k]).getTime() >= tu;
+  const vuaXet = phien.daXetTheoDoi || new Set();
   const daTheo = new Set(cuaTrang.filter((d) => d.loai === 'theo_doi').flatMap((d) => [d.khoa, d.khoaKhac]).filter(Boolean));
   const thay = new Set();
   const can = [];
   for (const d of cuaTrang) {
     if (d.loai !== 'ghe' || d.nguon !== nguon.id) continue;
     const khoa = [d.khoa, d.khoaKhac].filter(Boolean);
-    if (khoa.some((k) => thay.has(k) || daTheo.has(k))) continue;
+    if (khoa.some((k) => thay.has(k) || daTheo.has(k) || vuaXet.has(k) || dangCho(k))) continue;
     khoa.forEach((k) => thay.add(k));
     if (khoa.some((k) => ds.has(k))) can.push(d);
   }
@@ -116,7 +136,10 @@ export async function theoDoiBu(phien, { cc = {}, so = docSo() } = {}) {
       ghi('đã theo dõi từ trước');
       phien.ghi(`đã theo dõi ${d.tacGia} từ trước`);
       n++;
-    } else phien.ghi(`không theo dõi lại được ${d.tacGia}: ${kq}`);
+    } else {
+      ghiChoTheoDoi(trang.ma, [d.khoa, d.khoaKhac]);
+      phien.ghi(`không theo dõi lại được ${d.tacGia}: ${kq === 'khong-co-nut' ? 'trang không có nút Theo dõi' : kq === 'khong-ro' ? 'bấm rồi nhưng nút không đổi' : kq} (thử lại sau ${CHO_THU_LAI} ngày)`);
+    }
     await cho(8000, 20000);
   }
   if (can.length > toiDa) phien.ghi(`còn ${can.length - toiDa} người đang theo dõi Trang chờ theo dõi lại ở lượt sau`);
