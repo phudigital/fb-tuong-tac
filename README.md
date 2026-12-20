@@ -113,6 +113,14 @@ Mỗi Trang có danh sách **nguồn** (Cấu hình → Trang → Nguồn), mỗ
 | `nhom-feed` | Lướt `facebook.com/groups/feed` — bài mới từ mọi nhóm Trang đã tham gia. Chấm và bình luận như nguồn `nhom` (`diemToiThieu`, `diemBinhLuan`, `chuDeUuTien`, `giongVan`, `tuNe`, `baiToiDaNgay`, `chiBinhLuan`, `kichBan`, `quyTac`), tối đa `moiNhomLuot` bài mỗi nhóm một lượt (mặc định 2). Bài kêu gọi tương tác chéo cũng được bình luận. Từng bài kiểm ô soạn ghi "dưới tên <Trang>"; không ghi (Trang chưa vào nhóm đó) thì bỏ bài, không tạm dừng. |
 | `bai-minh` | Quét ~10 bài gần nhất của Trang, ghé trang người đã bình luận (thả cảm xúc + bình luận bài mới nhất của họ). |
 
+- **Sổ chờ ghé (nguồn `bai-minh`, không sót người bình luận):** điền `mxhApi` trong `config.json`
+  (`{"url": "https://mxh.pdl.vn", "khoaFile": "~/.config/pdl-mxh-worker/admin.key"}`) thì mỗi lượt lấy bình luận các bài gần
+  nhất qua Graph API của Worker (mã tài khoản trên Worker = `maApi` của Trang, mặc định = `ma`), ghi từng bình luận vào
+  `DATA/cho-ghe/<ma>.json`. API không trả tên người, nên bộ máy mở link bình luận để đọc tên + trang cá nhân (tối đa
+  `timMoiLuot` dòng mỗi lượt, mặc định 12), rồi ghé như thường. Dòng chỉ thành `xong` khi người đó đã được ghé (sổ của bộ máy
+  hoặc sổ ghé chung); lượt lỡ thì lượt sau ghé bù. Tìm / ghé hỏng 3 lần, bình luận của chính Trang, có từ né hay chờ quá
+  2 × `chiNguoiTrongNgay` ngày → `bo` (kèm ghi chú). API lỗi → đọc bảng tin của Trang như cũ. Tắt riêng một nguồn: `quaApi: false`.
+
 - **Ba tầng hạn mức:** mỗi lượt của nguồn → mỗi ngày của nguồn → **trần ngày của Trang** (`tranNgay`, tính chung mọi nguồn,
   kể cả MCP).
 - **Không ghé lại** một người trong `khongGheLaiTrongNgay` ngày (mặc định 14); cùng một người ở hai bài / hai nguồn chỉ ghé một lần.

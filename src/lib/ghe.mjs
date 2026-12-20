@@ -56,10 +56,15 @@ export function chonNguoi(ds, { ma, tenTrang, soNgay, toiDa, tuNe = [], so = [],
 
 const conTran = (phien, k) => phien.han.tran[k] - phien.tom[k];
 
-/** Ghé một danh sách người (đã gom từ nhóm / bài của Trang). Giới hạn theo hạn mức ghé của nguồn. */
+/** Ghé một danh sách người (đã gom từ nhóm / bài của Trang). Giới hạn theo hạn mức ghé của nguồn.
+ *  Trả { ngoai: kết quả sổ ghé chung (Map) hoặc null, daChon: Set link người đã thử ghé } — sổ chờ ghé dùng để đánh dấu xong. */
 export async function gheNhieu(phien, ds) {
   const { cfg, trang, nguon, thu, so, han, tom } = phien;
-  if (!ds.length) return phien.ghi('không có ai để ghé');
+  const kq = { ngoai: null, daChon: new Set() };
+  if (!ds.length) {
+    phien.ghi('không có ai để ghé');
+    return kq;
+  }
   let ngoai = null;
   try {
     if (!thu) await ghiBuNgoai(cfg);
@@ -68,15 +73,18 @@ export async function gheNhieu(phien, ds) {
     tom.loi++;
     phien.ghi(`không đọc được sổ ghé chung (${e.message}) — lượt này không ghé ai`);
     phien.ghiSo({ loai: 'loi', khoa: 'so-ghe-ngoai', ghiChu: e.message.slice(0, 200) });
-    return;
+    return kq;
   }
+  kq.ngoai = ngoai;
   const toiDa = thu ? Math.min(3, han.ghe || 3) : Math.min(han.ghe, conTran(phien, 'ghe'));
   const chon = chonNguoi(ds, { ma: trang.ma, tenTrang: trang.ten, soNgay: khongGheLai(trang), toiDa, tuNe: nguon.tuNe || [], so, ngoai });
   phien.ghi(`ghé ${chon.length}/${ds.length} người (còn hạn ${toiDa})`);
   for (let i = 0; i < chon.length; i++) {
+    kq.daChon.add(chon[i].link);
     await gheMot(phien, chon[i]);
     if (i < chon.length - 1) await (thu ? nguNgauNhien(3000, 6000) : nguNgauNhien(60_000, 150_000));
   }
+  return kq;
 }
 
 /** Link trang cá nhân hợp lệ để làm khoá người (không phải trang đăng nhập, nhóm, ảnh…). */
