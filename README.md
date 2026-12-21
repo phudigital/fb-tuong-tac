@@ -114,7 +114,7 @@ Mỗi Trang có danh sách **nguồn** (Cấu hình → Trang → Nguồn), mỗ
 | `bai-minh` | Quét ~10 bài gần nhất của Trang, ghé trang người đã bình luận (thả cảm xúc + bình luận bài mới nhất của họ). |
 
 - **Sổ chờ ghé (nguồn `bai-minh`, không sót người bình luận):** điền `mxhApi` trong `config.json`
-  (`{"url": "https://mxh.pdl.vn", "khoaFile": "~/.config/pdl-mxh-worker/admin.key"}`) thì mỗi lượt lấy bình luận các bài gần
+  (`{"url": "https://<địa chỉ Worker>", "khoaFile": "~/.config/<thư mục>/admin.key"}`) thì mỗi lượt lấy bình luận các bài gần
   nhất qua Graph API của Worker (mã tài khoản trên Worker = `maApi` của Trang, mặc định = `ma`), ghi từng bình luận vào
   `DATA/cho-ghe/<ma>.json`. API không trả tên người, nên bộ máy mở link bình luận để đọc tên + trang cá nhân (tối đa
   `timMoiLuot` dòng mỗi lượt, mặc định 12), rồi ghé như thường. Dòng chỉ thành `xong` khi người đó đã được ghé (sổ của bộ máy

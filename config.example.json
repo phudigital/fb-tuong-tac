@@ -8,6 +8,7 @@
   "zalo": true,
   "headless": true,
   "soGheNgoai": null,
+  "mxhApi": null,
   "mcp": { "choPhepLamThat": false, "moiNgay": { "binhLuan": 5, "camXuc": 15, "ghe": 3 } },
   "mood": [],
   "trang": [
