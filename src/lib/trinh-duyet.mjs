@@ -4,7 +4,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { chromium } from 'playwright-core';
 import { DATA, ngauNhien, ngu, ghi } from './chung.mjs';
-import { CACHE, dungLuong, chromeDangMo } from './rac-chrome.mjs';
+import { dungLuong, chromeDangMo, tranKho } from './rac-chrome.mjs';
+import { nganSachHienTai } from './don-rac.mjs';
 
 export const thuMucHoSo = (ma) => path.join(DATA, 'ho-so', ma);
 
@@ -40,7 +41,8 @@ export function donCacheHoSo(ma, { now = Date.now(), moiGio = 24 } = {}) {
   return { daDon: true, byte };
 }
 
-export async function moTrinhDuyet(ma, { headless = true } = {}) {
+/** tuTinHieu: nơi gọi tự xử lý SIGINT/SIGTERM. Mặc định Playwright đóng Chrome ngay khi nhận tín hiệu, kể cả giữa lúc thay cookie. */
+export async function moTrinhDuyet(ma, { headless = true, tuTinHieu = false } = {}) {
   const dir = thuMucHoSo(ma);
   fs.mkdirSync(dir, { recursive: true });
   try {
@@ -52,11 +54,14 @@ export async function moTrinhDuyet(ma, { headless = true } = {}) {
   const ctx = await chromium.launchPersistentContext(dir, {
     channel: 'chrome',
     headless,
+    handleSIGINT: !tuTinHieu,
+    handleSIGTERM: !tuTinHieu,
+    handleSIGHUP: !tuTinHieu,
     viewport: { width: 1280, height: 860 },
     locale: 'vi-VN',
     timezoneId: 'Asia/Ho_Chi_Minh',
-    // --disk-cache-size: Chrome tự giữ cache web của mỗi Trang dưới trần, khỏi phải dọn hàng trăm MB mỗi ngày.
-    args: ['--disable-blink-features=AutomationControlled', '--disable-notifications', `--disk-cache-size=${CACHE.tranByte}`],
+    // --disk-cache-size: Chrome tự giữ từng kho cache web (Cache, Code Cache) dưới trần; trần hạ thì lần mở này nó tự bỏ phần cũ.
+    args: ['--disable-blink-features=AutomationControlled', '--disable-notifications', `--disk-cache-size=${tranKho(nganSachHienTai())}`],
   });
   const page = ctx.pages()[0] || (await ctx.newPage());
   page.setDefaultTimeout(20_000);

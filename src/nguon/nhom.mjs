@@ -7,6 +7,7 @@ import { kiemBiChan } from '../lib/trinh-duyet.mjs';
 import { luotBangTin, khoaBai, dungBai, docNhanOSoan, coTenTrang } from '../lib/bang-tin.mjs';
 import { docNguoiBinhLuan } from '../lib/binh-luan.mjs';
 import { gheNhieu, coTuNe } from '../lib/ghe.mjs';
+import { dsTheoDoiDaLuu } from '../lib/theo-doi.mjs';
 import { idNhom } from '../lib/nguon.mjs';
 import { tuongTacBai } from './bang-tin.mjs';
 
@@ -140,5 +141,8 @@ export async function chay(phien) {
     });
   }
 
-  if (nguon.cheDo !== 'tuong-tac') await gheNhieu(phien, ds);
+  if (nguon.cheDo !== 'tuong-tac') {
+    if (nguon.theoDoiLai) phien.nguoiTheoDoi = dsTheoDoiDaLuu(trang.ma); // danh sách nguồn bài của Trang đã đọc, không mở thêm trang
+    await gheNhieu(phien, ds);
+  }
 }

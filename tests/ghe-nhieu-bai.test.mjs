@@ -41,14 +41,14 @@ function taoPhien({ dsBai, traLoiAI, nguon = {}, tran = { ghe: 5, camXuc: 5, bin
 }
 const AN = { ten: 'An', link: 'https://www.facebook.com/an' };
 
-test('dsNguon: bài-minh mặc định xét bài 15 ngày, 1–3 bài mỗi người, theo dõi lại; nhóm giữ 30 ngày, 1 bài', () => {
+test('dsNguon: bài-minh mặc định xét bài 15 ngày, 1–3 bài mỗi người; nhóm giữ 30 ngày, 1 bài; cả hai theo dõi lại', () => {
   const [bm, nh] = dsNguon({ nguon: [{ id: 'bai-minh', loai: 'bai-minh' }, { id: 'nhom-1', loai: 'nhom', cheDo: 'ghe' }] });
   assert.equal(bm.baiTrongNgay, 15);
   assert.deepEqual(bm.soBaiMoiNguoi, [1, 3]);
   assert.equal(bm.theoDoiLai, true);
   assert.equal(nh.baiTrongNgay, 30);
   assert.deepEqual(nh.soBaiMoiNguoi, [1, 1]);
-  assert.ok(!nh.theoDoiLai);
+  assert.equal(nh.theoDoiLai, true);
 });
 
 test('taoPromptGhe: toiDa > 1 → xin từ 1 tới toiDa bài; mặc định vẫn đúng một bài', () => {

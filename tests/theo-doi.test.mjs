@@ -55,10 +55,10 @@ test('người đang theo dõi Trang → tương tác xong thì theo dõi lại,
   assert.ok(t.nhatKy.includes('theo dõi lại An'), t.nhatKy.join('\n'));
 });
 
-test('người chưa theo dõi Trang → chỉ tương tác, không bấm theo dõi', async () => {
-  const t = taoPhien({ theoDoi: new Set(['https://www.facebook.com/khac']) });
+test('người chưa theo dõi Trang → chỉ tương tác, không ghi theo dõi, không báo gì', async () => {
+  const t = taoPhien({ theoDoi: new Set(['https://www.facebook.com/khac']), ketQuaTheoDoi: 'chua-theo-trang' });
   await gheMot(t.phien, AN);
-  assert.deepEqual(t.goi, ['cx:p1', 'bl:p1']);
+  assert.ok(!t.nhatKy.some((s) => /theo dõi/.test(s)), t.nhatKy.join('\n'));
   assert.ok(!t.so.some((x) => x.loai === 'theo_doi'));
 });
 
@@ -83,7 +83,7 @@ test('không có nút / bấm hỏng → không ghi theo_doi, không tính lỗi
   }
 });
 
-test('chạy thử / tắt theoDoiLai / không đọc được danh sách → không bấm', async () => {
+test('chạy thử / tắt theoDoiLai → không bấm; không đọc được danh sách → chỉ dựa vào nhãn nút', async () => {
   const a = taoPhien({ thu: true });
   await gheMot(a.phien, AN);
   assert.ok(!a.goi.includes('theo-doi'));
@@ -92,8 +92,9 @@ test('chạy thử / tắt theoDoiLai / không đọc được danh sách → kh
   await gheMot(b.phien, AN);
   assert.ok(!b.goi.includes('theo-doi'));
   const c = taoPhien({ theoDoi: null });
+  c.phien.cc.theoDoiNguoi = async (_p, o) => (assert.equal(o.biet, false), 'chua-theo-trang');
   await gheMot(c.phien, AN);
-  assert.ok(!c.goi.includes('theo-doi'));
+  assert.ok(!c.so.some((x) => x.loai === 'theo_doi'));
 });
 
 test('dsTheoDoiTrang: đọc một lần mỗi ngày (lưu tệp), bỏ link của chính Trang; đọc hỏng → null', async () => {
@@ -185,4 +186,103 @@ test('ghé: đã theo dõi sẵn → ghi theo_doi; không có nút → ghi chờ
   b.phien.daXetTheoDoi = new Set();
   await theoDoiBu(b.phien, { cc, so });
   assert.deepEqual(mo, [L('binh')], 'Chi vừa không có nút → chờ; Bình được mở');
+});
+
+/** Trang cá nhân giả: các nút ở đầu trang theo nhãn; bấm nút nào thì nhãn đổi thành `sauBam`. */
+function trangCaNhan(nhan, { sauBam = 'Đang theo dõi', y = 580 } = {}) {
+  const tt = { nhan: [...nhan], bam: [] };
+  const page = {
+    keyboard: { press: async () => {} },
+    mouse: { move: async () => {} },
+    evaluate: async () => 0,
+    url: () => 'https://www.facebook.com/an',
+    screenshot: async () => Buffer.from(''),
+    locator: (sel) => {
+      const ten = sel.match(/aria-label="([^"]+)"/)[1];
+      const l = {
+        first: () => l,
+        count: async () => (tt.nhan.includes(ten) ? 1 : 0),
+        boundingBox: async () => ({ x: 10, y, width: 120, height: 36 }),
+        click: async () => { tt.bam.push(ten); tt.nhan = [sauBam]; },
+      };
+      return l;
+    },
+  };
+  return { page, tt };
+}
+const nhanh = { ngu: async () => {} };
+
+test('theoDoiNguoi: nút "Theo dõi lại" → bấm, kể cả khi người đó không có trong danh sách', async () => {
+  const { theoDoiNguoi } = await import('../src/lib/theo-doi.mjs');
+  for (const biet of [true, false]) {
+    const { page, tt } = trangCaNhan(['Theo dõi lại']);
+    assert.equal(await theoDoiNguoi(page, { biet, ...nhanh }), 'theo-doi');
+    assert.deepEqual(tt.bam, ['Theo dõi lại']);
+  }
+});
+
+test('theoDoiNguoi: nút "Theo dõi" chỉ bấm khi biết người đó đang theo dõi Trang', async () => {
+  const { theoDoiNguoi } = await import('../src/lib/theo-doi.mjs');
+  const a = trangCaNhan(['Theo dõi']);
+  assert.equal(await theoDoiNguoi(a.page, { biet: true, ...nhanh }), 'theo-doi');
+  const b = trangCaNhan(['Theo dõi']);
+  assert.equal(await theoDoiNguoi(b.page, { biet: false, ...nhanh }), 'chua-theo-trang');
+  assert.deepEqual(b.tt.bam, []);
+});
+
+test('theoDoiNguoi: đã theo dõi / không có nút / nút ngoài đầu trang / bấm mà nhãn không đổi', async () => {
+  const { theoDoiNguoi } = await import('../src/lib/theo-doi.mjs');
+  const kq = async (nhan, o) => {
+    const { page, tt } = trangCaNhan(nhan, o);
+    return [await theoDoiNguoi(page, { biet: true, ...nhanh }), tt.bam.length];
+  };
+  assert.deepEqual(await kq(['Đang theo dõi']), ['da-theo-doi', 0]);
+  assert.deepEqual(await kq([]), ['khong-co-nut', 0]);
+  assert.deepEqual(await kq(['Theo dõi lại'], { y: 2500 }), ['khong-co-nut', 0]);
+  assert.deepEqual(await kq(['Theo dõi lại'], { sauBam: 'Theo dõi lại' }), ['khong-ro', 1]);
+});
+
+test('ghé từ nguồn nhóm: người có nút "Theo dõi lại" cũng được theo dõi lại', async () => {
+  const { dsNguon } = await import('../src/lib/nguon.mjs');
+  const nhom = dsNguon({ ma: 'fb-a', nguon: [{ id: 'nhom-1', loai: 'nhom', url: 'https://www.facebook.com/groups/1', cheDo: 'ghe' }] })[0];
+  assert.equal(nhom.theoDoiLai, true);
+  const t = taoPhien({ theoDoi: null, nguon: nhom });
+  assert.equal(await gheMot(t.phien, AN), 'ghe');
+  assert.equal(t.so.find((x) => x.loai === 'theo_doi')?.khoa, AN.link);
+});
+
+test('theoDoiBu: xét người đã ghé từ mọi nguồn của Trang; dấu chờ kiểu cũ (chuỗi) không còn chặn', async () => {
+  const { theoDoiBu, ghiChoTheoDoi } = await import('../src/lib/theo-doi.mjs');
+  const L = (x) => `https://www.facebook.com/${x}`;
+  const thuMuc = path.join(process.env.XKFB_DATA, 'theo-doi');
+  fs.mkdirSync(thuMuc, { recursive: true });
+  fs.writeFileSync(path.join(thuMuc, 'fb-m-cho.json'), JSON.stringify({ [L('an')]: new Date().toISOString() }));
+  const so = ['an', 'binh'].map((x, i) => ({ ts: '2026-12-10T01:00:00Z', trang: 'fb-m', nguon: ['bai-minh', 'nhom-1'][i], loai: 'ghe', khoa: L(x), tacGia: x }));
+  const mo = [];
+  const phien = { trang: { ma: 'fb-m' }, nguon: { id: 'bai-minh' }, thu: false, nguoiTheoDoi: new Set([L('an'), L('binh')]), page: { goto: async (u) => mo.push(u) }, ghi: () => {}, ghiSo: () => {} };
+  const cc = { theoDoiNguoi: async (_p, o) => (assert.equal(o.biet, true), 'theo-doi'), kiemBiChan: async () => null, ngu: async () => {} };
+  await theoDoiBu(phien, { cc, so });
+  assert.deepEqual(mo, [L('an'), L('binh')]);
+  ghiChoTheoDoi('fb-m', [L('an')]);
+  mo.length = 0;
+  await theoDoiBu(phien, { cc, so });
+  assert.deepEqual(mo, [L('binh')], 'dấu chờ mới vẫn hoãn 14 ngày');
+});
+
+test('dsTheoDoiTrang: đọc hụt (ít hơn nửa lần trước) → giữ danh sách cũ, lượt sau đọc lại; quá 3 ngày thì nhận số mới', async () => {
+  const { dsTheoDoiDaLuu } = await import('../src/lib/theo-doi.mjs');
+  const L = (x) => `https://www.facebook.com/${x}`;
+  let ds = ['a', 'b', 'c', 'd', 'e'].map(L);
+  let lan = 0;
+  const phien = { trang: { ma: 'fb-h', url: L('tranga') }, page: {}, ghi: () => {} };
+  const cc = { docNguoiTheoDoi: async () => (lan++, ds) };
+  const luc = (n) => ({ cc, now: new Date(`2026-12-${n}T03:00:00Z`) });
+  assert.equal(dsTheoDoiDaLuu('fb-h'), null);
+  await dsTheoDoiTrang(phien, luc(10));
+  ds = [L('moi')];
+  assert.equal((await dsTheoDoiTrang(phien, luc(11))).size, 6, 'cũ + mới');
+  assert.equal(dsTheoDoiDaLuu('fb-h').size, 5);
+  await dsTheoDoiTrang(phien, luc(11));
+  assert.equal(lan, 3, 'chưa coi là đã đọc hôm nay');
+  assert.equal((await dsTheoDoiTrang(phien, luc(14))).size, 1);
 });

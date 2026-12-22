@@ -112,6 +112,38 @@ enum MoiTruong {
         return p
     }
 
+    /// Chạy một script ở nền, đưa từng dòng in ra về luồng chính ngay khi có; khi xong gọi xong(phần không phải JSON — để báo lỗi).
+    static func chayMayDong(_ args: [String], dong: @escaping (String) -> Void, xong: @escaping (String) -> Void) throws -> Process {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: node)
+        p.arguments = args
+        p.environment = moiTruongNode
+        p.currentDirectoryURL = URL(fileURLWithPath: thuMucMay)
+        let ong = Pipe()
+        p.standardOutput = ong
+        p.standardError = ong
+        try p.run()
+        DispatchQueue.global().async {
+            var dem = Data(), khac = ""
+            func nhan(_ d: Data) {
+                let s = String(decoding: d, as: UTF8.self)
+                if s.hasPrefix("{") { DispatchQueue.main.async { dong(s) } } else if !s.isEmpty { khac += s + "\n" }
+            }
+            while case let d = ong.fileHandleForReading.availableData, !d.isEmpty {
+                dem.append(d)
+                while let i = dem.firstIndex(of: 0x0A) {
+                    nhan(Data(dem[dem.startIndex..<i]))
+                    dem = Data(dem[(i + 1)...])
+                }
+            }
+            nhan(dem)
+            p.waitUntilExit()
+            let het = khac.trimmingCharacters(in: .whitespacesAndNewlines)
+            DispatchQueue.main.async { xong(het) }
+        }
+        return p
+    }
+
     // MARK: Chuẩn bị lần đầu
 
     /// Tạo thư mục dữ liệu; chưa có config.json thì chép config.example.json. Trả true nếu vừa tạo cấu hình mới.

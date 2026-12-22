@@ -108,17 +108,24 @@ export async function gheMot(phien, nguoi) {
   let b = null;
   let cx = null;
   let cauDaGui = null;
-  // Người này đang theo dõi Trang (danh sách đọc ở đầu lượt) → bấm "Theo dõi" trên trang của họ. Hỏng thì thôi, không tính lỗi.
+  // Người này đang theo dõi Trang (có trong danh sách, hoặc trang của họ hiện nút "Theo dõi lại") → bấm theo dõi lại.
+  // Hỏng thì thôi, không tính lỗi. Không có trong danh sách và không có nút "Theo dõi lại" → im lặng bỏ qua.
   const theoDoiLai = async () => {
     const ds = phien.nguoiTheoDoi;
-    if (!nguon.theoDoiLai || !ds || !(ds.has(link) || (khoaKhac && ds.has(khoaKhac)))) return;
-    if (thu) return phien.ghi(`(thử) sẽ theo dõi lại ${nguoi.ten}`);
+    if (!nguon.theoDoiLai) return;
+    const biet = Boolean(ds && (ds.has(link) || (khoaKhac && ds.has(khoaKhac))));
+    if (thu) {
+      if (biet) phien.ghi(`(thử) sẽ theo dõi lại ${nguoi.ten}`);
+      return;
+    }
     (phien.daXetTheoDoi ||= new Set()).add(link);
     if (khoaKhac) phien.daXetTheoDoi.add(khoaKhac);
-    const kq = await Promise.resolve().then(() => cc.theoDoiNguoi(page)).catch((e) => `lỗi: ${e.message}`);
+    const kq = await Promise.resolve().then(() => cc.theoDoiNguoi(page, { biet })).catch((e) => `lỗi: ${e.message}`);
     if (kq === 'theo-doi') {
       phien.ghi(`theo dõi lại ${nguoi.ten}`);
       phien.ghiSo({ loai: 'theo_doi', khoa: khoaKhac || link, khoaKhac: khoaKhac ? link : undefined, tacGia: nguoi.ten, ghiChu: 'người này đang theo dõi Trang' });
+    } else if (!biet && !kq.startsWith('lỗi') && kq !== 'khong-ro') {
+      return;
     } else if (kq === 'da-theo-doi') {
       phien.ghi(`đã theo dõi ${nguoi.ten} từ trước`);
       phien.ghiSo({ loai: 'theo_doi', khoa: khoaKhac || link, khoaKhac: khoaKhac ? link : undefined, tacGia: nguoi.ten, ghiChu: 'đã theo dõi từ trước' });

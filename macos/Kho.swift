@@ -504,16 +504,16 @@ final class Kho: ObservableObject {
         chayNen(ma, ["src/dang-nhap.mjs", ma])
     }
 
-    /// Nạp phiên Facebook đang đăng nhập trong Firefox vào hồ sơ Chrome của Trang. ma nil = mọi Trang.
-    func layTuFirefox(ma: String?, ten: String) {
+    /// Nạp phiên Facebook đang đăng nhập trong Firefox vào hồ sơ Chrome của một Trang (nhiều Trang: LayLoat).
+    func layTuFirefox(ma: String, ten: String) {
         guard hoi("Lấy đăng nhập từ Firefox cho \(ten)?",
                   "Đọc phiên Facebook đang đăng nhập trong Firefox trên máy này (chỉ cookie facebook.com), nạp vào hồ sơ Chrome của bot, chuyển sang danh nghĩa Trang rồi kiểm lại. Kiểm không đạt thì giữ phiên cũ.\nMỗi Trang khoảng 15–30 giây; Trang đang chạy lượt khác thì chờ lượt đó xong (tối đa 15 phút).",
                   "Lấy đăng nhập") else { return }
         DispatchQueue.global().async {
-            let (ma0, ra) = MoiTruong.chayMay(["src/lay-tu-firefox.mjs", ma ?? "--tat-ca"])
+            let (ma0, ra) = MoiTruong.chayMay(["src/lay-tu-firefox.mjs", ma])
             let kq = ra.split(separator: "\n").filter { $0.hasPrefix("✓") || $0.hasPrefix("✗") }.joined(separator: "\n")
             DispatchQueue.main.async {
-                self.bao(ma0 == 0 ? "Đã lấy đăng nhập từ Firefox" : "Có Trang chưa lấy được đăng nhập",
+                self.bao(ma0 == 0 ? "Đã lấy đăng nhập từ Firefox" : "Chưa lấy được đăng nhập",
                          kq.isEmpty ? String(ra.suffix(600)) : kq)
                 self.lamMoi()
             }
@@ -556,7 +556,7 @@ final class Kho: ObservableObject {
     /// Dọn rác ngay: nhật ký / tệp tạm cũ, cache Chrome vượt ngân sách, Chrome mồ côi (giữ cấu hình, đăng nhập, trạng thái).
     func donRacNgay() {
         guard hoi("Dọn rác ngay?",
-                  "Cắt nhật ký cũ hơn 30 ngày, sổ ghi cũ hơn 60 ngày; xoá tệp chạy thử / việc cũ hơn 14 ngày, dấu vết lỗi cũ hơn 7 ngày; cắt log dịch vụ còn 1 MB cuối.\nXoá cache Chrome vượt 300 MB mỗi Trang, tệp tạm dở dang, thư mục tạm cũ của phần mềm; dừng Chrome mồ côi. Trang đang chạy thì để yên.\nKhông đụng cấu hình, đăng nhập, tạm dừng. Dịch vụ nền vẫn tự dọn mỗi ngày.",
+                  "Cắt nhật ký cũ hơn 30 ngày, sổ ghi cũ hơn 60 ngày; xoá tệp chạy thử / việc cũ hơn 14 ngày, dấu vết lỗi cũ hơn 7 ngày; cắt log dịch vụ còn 1 MB cuối.\nTỉa cache Chrome còn tối đa 600 MB cho mọi Trang (bỏ phần cũ nhất trước), tệp tạm dở dang, thư mục tạm cũ của phần mềm; dừng Chrome mồ côi. Trang đang chạy thì để yên.\nKhông đụng cấu hình, đăng nhập, tạm dừng. Dịch vụ nền vẫn tự dọn mỗi ngày.",
                   "Dọn ngay") else { return }
         DispatchQueue.global().async {
             let (ma0, ra) = MoiTruong.chayMay(["src/dieu-khien.mjs", "don-rac"])

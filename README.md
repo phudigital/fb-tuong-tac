@@ -64,16 +64,18 @@ Dịch vụ nền tự dọn mỗi ngày một lần (hoặc **Nhật ký → �
 | `loi/` (dấu vết lỗi: ảnh + thông tin trang) | 7 ngày |
 | `*-out.log`, `*-err.log` (log dịch vụ) | 1 MB cuối |
 | `*.tmp`, `*.tam` (tệp ghi dở của lần ghi bị ngắt) | 1 giờ |
-| Cache web của Chrome (`Cache`, `Code Cache`) mỗi Trang | xoá khi một thư mục vượt 300 MB |
+| Cache web của Chrome (`Cache`, `Code Cache`) | 600 MB cho mọi Trang cộng lại, tệp cũ nhất bỏ trước; tệp 3 ngày không dùng thì xoá |
 | Cache của Trang đã gỡ khỏi cấu hình | xoá |
 | Mục `xkfb-*` trong thư mục tạm hệ thống (`$TMPDIR`) | 24 giờ |
 
 **Cache Chrome nằm ở đâu:** hồ sơ đăng nhập ở `~/Library/Application Support/Xay Kenh Facebook/ho-so/<mã>/`, nhưng Chrome
-để cache web ở `~/Library/Caches/Xay Kenh Facebook/ho-so/<mã>/`. Bot mở Chrome với trần cache 150 MB
-(`--disk-cache-size`), nên mỗi Trang giữ tối đa khoảng 150 MB ở đó — **cố ý giữ** để lượt sau tải trang nhanh và nhẹ mạng.
+để cache web ở `~/Library/Caches/Xay Kenh Facebook/ho-so/<mã>/`. Ngân sách 600 MB chia đều cho các Trang trong cấu hình,
+mỗi Trang 50–150 MB (6 Trang → 100 MB mỗi Trang; từ 13 Trang trở lên tổng mới vượt 600 MB). Chrome áp
+`--disk-cache-size` riêng cho từng kho (`Cache` và `Code Cache`) nên bot đưa một nửa phần của Trang, Chrome tự bỏ phần cũ.
+Phần còn lại **cố ý giữ** để lượt sau tải trang nhanh và nhẹ mạng.
 
-**Ổ thấp:** dịch vụ nền đo ổ trống mỗi vòng. Dưới 5 GB → xoá sạch cache web của mọi Trang (tối đa mỗi giờ một lần);
-dọn xong vẫn dưới 2 GB → báo Zalo.
+**Ổ sắp đầy:** dịch vụ nền đo ổ trống mỗi vòng. Dưới 10 GB → ngân sách còn 300 MB và tỉa ngay; dưới 5 GB → xoá sạch
+cache web của mọi Trang (mỗi mức tối đa mỗi giờ một lần); dọn xong vẫn dưới 2 GB → báo Zalo.
 
 **Chrome mồ côi:** lượt chạy chết đột ngột có thể bỏ lại Chrome vẫn ăn RAM và giữ khoá hồ sơ. Mỗi 10 phút dịch vụ nền tìm
 Chrome đang mở đúng hồ sơ của bot mà tiến trình cha đã chết và Trang không có lượt nào đang chạy, dừng theo đúng PID
@@ -88,8 +90,13 @@ Mỗi lần dọn ghi một dòng `[don-rac]` vào nhật ký (dung lượng tr�
 
 Dùng Firefox làm trình duyệt chính và đã đăng nhập Facebook ở đó? Bot lấy luôn phiên đó, không cần gõ mật khẩu:
 
-- **Thanh menu → <Trang> → Lấy đăng nhập từ Firefox…** (hoặc nút **⋯** ở Tổng quan), hoặc
-  **Lấy đăng nhập từ Firefox cho mọi Trang…**. Dòng lệnh: `npm run lay-tu-firefox -- fb-sooi` / `-- --tat-ca`.
+- **Nhiều Trang một lượt:** Tổng quan → **Lấy đăng nhập…** (hoặc thanh menu → **Lấy đăng nhập nhiều Trang từ Firefox…**).
+  Bảng chọn sẵn các Trang hỏng hoặc chưa đăng nhập; đổi được từng Trang, hoặc chọn tất cả. Chạy lần lượt từng Trang, hiện tiến độ
+  và lý do lỗi của từng Trang. Trang đang có lượt chạy thì làm sau cùng (chờ tối đa 15 phút), không giữ chân Trang khác.
+  Bấm **Dừng** thì làm cho xong Trang đang lấy rồi mới dừng, để không mất phiên giữa lúc thay cookie.
+  Lấy được mà Trang vẫn đang tạm dừng thì bảng ghi rõ; bot không tự bỏ tạm dừng.
+- **Một Trang:** thanh menu → <Trang> → **Lấy đăng nhập từ Firefox…** (hoặc nút **⋯** ở Tổng quan).
+- Dòng lệnh: `npm run lay-tu-firefox -- fb-sooi fb-trang-4` / `-- --can-lay` (Trang hỏng hoặc chưa đăng nhập) / `-- --tat-ca`.
 - Bot đọc cookie `facebook.com` trong `cookies.sqlite` của hồ sơ Firefox mặc định (chép ra thư mục tạm quyền 700,
   đọc xong xoá ngay; Firefox đang mở vẫn được), nạp vào hồ sơ Chrome của Trang, đặt danh nghĩa Trang rồi mở
   `facebook.com/me` để kiểm: phải ra đúng link Trang. Kiểm không đạt thì trả lại phiên cũ.
@@ -121,6 +128,11 @@ Mỗi Trang có danh sách **nguồn** (Cấu hình → Trang → Nguồn), mỗ
   hoặc sổ ghé chung); lượt lỡ thì lượt sau ghé bù. Tìm / ghé hỏng 3 lần, bình luận của chính Trang, có từ né hay chờ quá
   2 × `chiNguoiTrongNgay` ngày → `bo` (kèm ghi chú). API lỗi → đọc bảng tin của Trang như cũ. Tắt riêng một nguồn: `quaApi: false`.
 
+- **Theo dõi lại (nguồn `bai-minh` và `nhom` có ghé người):** ghé ai mà người đó đang theo dõi Trang thì Trang theo dõi lại.
+  Nhận biết bằng nút "Theo dõi lại" trên trang cá nhân của họ, hoặc bằng danh sách người theo dõi Trang (nguồn `bai-minh` đọc
+  mỗi ngày một lần, lưu ở `DATA/theo-doi/<ma>.json`). Người chưa theo dõi Trang thì không bấm. Ai đã được ghé từ trước, từ bất
+  kỳ nguồn nào, mà nay theo dõi Trang thì mỗi lượt `bai-minh` theo dõi bù `theoDoiBu` người (mặc định 3). Không thấy nút thì
+  chụp dấu vết vào `DATA/loi/` và thử lại sau 14 ngày. Tắt: `theoDoiLai: false`.
 - **Ba tầng hạn mức:** mỗi lượt của nguồn → mỗi ngày của nguồn → **trần ngày của Trang** (`tranNgay`, tính chung mọi nguồn,
   kể cả MCP).
 - **Không ghé lại** một người trong `khongGheLaiTrongNgay` ngày (mặc định 14); cùng một người ở hai bài / hai nguồn chỉ ghé một lần.

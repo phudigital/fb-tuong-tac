@@ -26,6 +26,7 @@ struct CuaSoChinh: View {
     @ObservedObject var kho = Kho.chung
     @ObservedObject var dh = DieuHuong.chung
     @ObservedObject var cn = CapNhat.chung
+    @ObservedObject var loat = LayLoat.chung
     let hen = Timer.publish(every: 3, on: .main, in: .common).autoconnect()
     @State private var dem = 0
 
@@ -64,6 +65,7 @@ struct CuaSoChinh: View {
             }
             .frame(minWidth: 640, minHeight: 480)
         }
+        .sheet(isPresented: $loat.hien) { ManLayLoat() }
         .onAppear { kho.lamMoi(); kho.docNhatKy(epBuoc: true); kho.docSoGhi(epBuoc: true) }
         .onReceive(hen) { _ in
             kho.docNhatKy(); kho.docSoGhi()
@@ -149,6 +151,7 @@ struct ThaTrang: DropDelegate {
 /// Dải trên cùng: chạy nền + nhịp + đăng nhập + việc cần xử lý, kèm nút.
 struct DaiTrangThai: View {
     @ObservedObject var kho = Kho.chung
+    @ObservedObject var loat = LayLoat.chung
 
     var body: some View {
         let ds = kho.trangThai?.trang ?? []
@@ -172,8 +175,11 @@ struct DaiTrangThai: View {
                 }
                 Spacer()
                 if kho.dangKiemDangNhap { ProgressView().controlSize(.small) }
+                Button(loat.dangChay ? "Đang lấy đăng nhập \(loat.daXong)/\(loat.tong)…" : "Lấy đăng nhập…") { loat.mo() }
+                    .disabled(kho.trangThai == nil)
+                    .help("Chọn nhiều Trang rồi lấy đăng nhập Facebook từ Firefox một lượt, không cần gõ mật khẩu.")
                 Button("Kiểm đăng nhập") { kho.kiemDangNhap() }
-                    .disabled(kho.dangKiemDangNhap)
+                    .disabled(kho.dangKiemDangNhap || loat.dangChay)
                     .help("Mở Chrome ẩn từng Trang, vào trang cá nhân xem còn đăng nhập và đúng danh nghĩa Trang không. Chỉ đọc, không tương tác. Trang đang chạy lượt thì bỏ qua.")
                 Button(kho.dichVuChay ? "Tắt chạy nền" : "Bật chạy nền") { kho.batChayNen(!kho.dichVuChay) }
             }

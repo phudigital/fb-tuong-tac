@@ -8,7 +8,7 @@ import path from 'node:path';
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'xkfb-rac-'));
 process.env.XKFB_DATA = path.join(TMP, 'mac-dinh');
 after(() => fs.rmSync(TMP, { recursive: true, force: true }));
-const { CACHE, dungLuong, chromeDangMo, gocCacheNgoai, noiCache } = await import('../src/lib/rac-chrome.mjs');
+const { CACHE, nganSachTrang, dungLuong, chromeDangMo, gocCacheNgoai, noiCache } = await import('../src/lib/rac-chrome.mjs');
 
 let stt = 0;
 /** Một "máy" giả: HOME riêng, dữ liệu nằm trong Application Support như bản cài thật. */
@@ -19,8 +19,12 @@ function may() {
   return { home, data, ngoai: path.join(fs.realpathSync(home), 'Library', 'Caches', 'XK') };
 }
 
-test('CACHE: trần Chrome 150 MB, ngân sách mỗi thư mục 300 MB', () => {
-  assert.deepEqual(CACHE, { tranByte: 157_286_400, nganSachByte: 314_572_800 });
+test('nganSachTrang: chia 600 MB cho mọi Trang, mỗi Trang 50–150 MB; ổ hẹp thì còn một nửa', () => {
+  const MB = 2 ** 20;
+  assert.equal(CACHE.tongByte, 600 * MB);
+  assert.deepEqual([1, 4, 6, 10, 40].map((n) => nganSachTrang(n) / MB), [150, 150, 100, 60, 50]);
+  assert.deepEqual([1, 3, 6].map((n) => nganSachTrang(n, { hep: true }) / MB), [150, 100, 50]);
+  assert.equal(nganSachTrang(0) / MB, 150);
 });
 
 test('dungLuong: cộng byte mọi tệp trong thư mục; không có thì 0', () => {
@@ -120,15 +124,56 @@ function trang(m, ma, { cacheMB = 400, codeMB = 100 } = {}) {
 }
 const co = (...p) => fs.existsSync(path.join(...p));
 
-test('donCacheWeb: thư mục cache vượt 300 MB bị xoá, thư mục còn trong ngân sách thì giữ', () => {
+/** Tệp cache dùng lần cuối cách đây `ngay` ngày. */
+function cu(p, mb, ngay) {
+  thua(p, mb);
+  const t = new Date(Date.now() - ngay * 86400_000);
+  fs.utimesSync(p, t, t);
+  return p;
+}
+
+test('donCacheWeb: kho vượt trần → bỏ tệp cũ nhất trước, giữ tệp mới và tệp chỉ mục; kho trong trần thì giữ', () => {
   const m = may();
-  const t = trang(m, 'fb-a');
-  const kq = donCacheWeb({ data: m.data, home: m.home, dsMa: ['fb-a'] });
-  assert.equal(co(t.ng, 'Default', 'Cache'), false);
+  const t = trang(m, 'fb-a', { cacheMB: 1, codeMB: 40 });
+  const d = path.join(t.ng, 'Default', 'Cache', 'Cache_Data');
+  fs.rmSync(path.join(d, 'f_1'));
+  cu(path.join(d, 'index'), 1, 2.5);
+  cu(path.join(d, 'index-dir', 'the-real-index'), 1, 2.5);
+  cu(path.join(d, 'cu-nhat'), 30, 2);
+  cu(path.join(d, 'cu-vua'), 20, 1);
+  cu(path.join(d, 'moi'), 20, 0);
+  // Trần 100 MB mỗi Trang = 50 MB mỗi kho; kho Cache đang 72 MB → bỏ tới khi ≤ 45 MB.
+  const kq = donCacheWeb({ data: m.data, home: m.home, dsMa: ['fb-a'], nganSach: 100 * MB });
+  assert.deepEqual(fs.readdirSync(d).sort(), ['cu-vua', 'index', 'index-dir', 'moi']);
+  assert.equal(co(d, 'index-dir', 'the-real-index'), true);
   assert.equal(co(t.ng, 'Default', 'Code Cache', 'js', 'a'), true);
-  assert.equal(co(t.hs, 'Default', 'Cache', 'trong'), true);
-  assert.equal(kq.byte, 400 * MB);
-  assert.match(kq.chiTiet.join('\n'), /fb-a.*400 MB/);
+  assert.equal(co(t.hs, 'Default', 'Cookies'), true);
+  assert.equal(kq.byte, 30 * MB);
+  assert.match(kq.chiTiet.join('\n'), /fb-a.*30 MB/);
+});
+
+test('donCacheWeb: tệp cache quá 3 ngày không dùng bị xoá dù còn trong trần (Trang tạm nghỉ không giữ rác)', () => {
+  const m = may();
+  const t = trang(m, 'fb-a', { cacheMB: 5, codeMB: 5 });
+  const cuRoi = cu(path.join(t.ng, 'Default', 'Cache', 'Cache_Data', 'f_cu'), 7, 3.5);
+  const conDung = path.join(t.ng, 'Default', 'Cache', 'Cache_Data', 'f_doc');
+  cu(conDung, 2, 3.5);
+  fs.utimesSync(conDung, new Date(), new Date(Date.now() - 3.5 * 86400_000)); // ghi lâu rồi nhưng vừa được đọc
+  const kq = donCacheWeb({ data: m.data, home: m.home, dsMa: ['fb-a'] });
+  assert.equal(co(cuRoi), false);
+  assert.equal(co(conDung), true);
+  assert.equal(co(t.ng, 'Default', 'Cache', 'Cache_Data', 'f_1'), true);
+  assert.equal(kq.byte, 7 * MB);
+});
+
+test('donCacheWeb: không đưa ngân sách → tự chia theo số Trang trong cấu hình', () => {
+  const m = may();
+  const t = trang(m, 'fb-a', { cacheMB: 60, codeMB: 10 });
+  const ds = ['fb-a', 'b', 'c', 'd', 'e', 'f']; // 6 Trang → 100 MB mỗi Trang, 50 MB mỗi kho
+  donCacheWeb({ data: m.data, home: m.home, dsMa: ['fb-a'] });
+  assert.equal(co(t.ng, 'Default', 'Cache', 'Cache_Data', 'f_1'), true);
+  donCacheWeb({ data: m.data, home: m.home, dsMa: ds });
+  assert.equal(co(t.ng, 'Default', 'Cache', 'Cache_Data', 'f_1'), false);
 });
 
 test('donCacheWeb: sach → xoá mọi cache web, giữ cookie', () => {

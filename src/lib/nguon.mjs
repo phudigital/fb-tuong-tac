@@ -21,6 +21,7 @@ const MAC_DINH = {
     baiToiDaNgay: 3,
     gheTuBai: { soBai: 4, nguoiMoiBai: 5 },
     baiTrongNgay: 30, soBaiMoiNguoi: [1, 1],
+    theoDoiLai: true, // người được ghé đang theo dõi Trang → Trang theo dõi lại
   }),
   'nhom-feed': () => ({
     ten: 'Feed nhóm',

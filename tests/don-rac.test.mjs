@@ -136,8 +136,8 @@ function mayApLuc() {
   return { home, data, ngoai, nap };
 }
 
-test('O_DIA: ổ thấp dưới 5 GB, báo dưới 2 GB, dọn tối đa mỗi giờ một lần', () => {
-  assert.deepEqual(O_DIA, { thapByte: 5 * GB, baoByte: 2 * GB, moiGio: 1 });
+test('O_DIA: ổ hẹp dưới 10 GB, ổ thấp dưới 5 GB, báo dưới 2 GB, dọn tối đa mỗi giờ một lần', () => {
+  assert.deepEqual(O_DIA, { hepByte: 10 * GB, thapByte: 5 * GB, baoByte: 2 * GB, moiGio: 1 });
 });
 
 test('oTrong: trả số byte trống của ổ chứa thư mục', () => {
@@ -173,6 +173,42 @@ test('donKhiOThap: ổ dưới 5 GB → xoá sạch cache web, giữ cookie, t�
   assert.equal(donKhiOThap({ now: sau(30), data: m.data, home: m.home, oTrong: () => 3 * GB }), null);
   assert.equal(fs.existsSync(path.join(m.ngoai, 'f_1')), true);
   assert.equal(donKhiOThap({ now: sau(61), data: m.data, home: m.home, oTrong: () => 3 * GB }).byte, 50 * 2 ** 20);
+});
+
+/** Cấu hình 6 Trang: bình thường 50 MB mỗi kho, ổ hẹp 25 MB mỗi kho. */
+const sauTrang = (m) => fs.writeFileSync(path.join(m.data, 'config.json'), JSON.stringify({ trang: ['fb-a', 'b', 'c', 'd', 'e', 'f'].map((ma) => ({ ma })) }));
+
+test('donKhiOThap: ổ hẹp (5–10 GB) → tỉa cache theo ngân sách một nửa, mỗi giờ một lần; tụt tiếp dưới 5 GB thì vẫn xoá sạch ngay', () => {
+  const m = mayApLuc();
+  sauTrang(m);
+  fs.writeFileSync(path.join(m.ngoai, 'f_moi'), 'x'); // tệp nhỏ mới dùng
+  const cu = new Date(Date.now() - 3600_000);
+  fs.utimesSync(path.join(m.ngoai, 'f_1'), cu, cu);
+  const luc = new Date();
+  const sau = (phut) => new Date(+luc + phut * 60_000);
+  const goi = (now, gb) => donKhiOThap({ now, data: m.data, home: m.home, oTrong: () => gb * GB });
+  assert.equal(goi(luc, 12), null);
+  assert.equal(fs.existsSync(path.join(m.ngoai, 'f_1')), true);
+  const kq = goi(luc, 8);
+  assert.deepEqual([kq.byte, kq.canBao], [50 * 2 ** 20, false]);
+  assert.deepEqual(fs.readdirSync(m.ngoai), ['f_moi']);
+  m.nap();
+  assert.equal(goi(sau(30), 8), null);
+  assert.equal(fs.existsSync(path.join(m.ngoai, 'f_1')), true);
+  assert.ok(goi(sau(31), 4).byte >= 50 * 2 ** 20);
+  assert.equal(fs.existsSync(m.ngoai), false);
+});
+
+test('nganSachHienTai: theo số Trang và ổ trống; không đọc được cấu hình → đếm hồ sơ; không đo được ổ → coi như đủ', async () => {
+  const { nganSachHienTai } = await import('../src/lib/don-rac.mjs');
+  const m = mayApLuc();
+  sauTrang(m);
+  const mb = (o) => nganSachHienTai({ data: m.data, ...o }) / 2 ** 20;
+  assert.equal(mb({ oTrong: () => 20 * GB }), 100);
+  assert.equal(mb({ oTrong: () => 8 * GB }), 50);
+  assert.equal(mb({ oTrong: () => { throw new Error('hỏng'); } }), 100);
+  fs.rmSync(path.join(m.data, 'config.json'));
+  assert.equal(mb({ oTrong: () => 20 * GB }), 150);
 });
 
 test('donKhiOThap: dọn xong ổ vẫn dưới 2 GB → canBao', () => {
@@ -237,7 +273,7 @@ test('donTamHeThong: xoá mục xkfb-* cũ hơn 24 giờ trong thư mục tạm,
 // ---- donRac gom mọi loại rác, báo cáo theo loại ----
 test('donRac: dọn cả cache Chrome, tệp ghi dở, thư mục tạm hệ thống; báo cáo theo loại; báo hồ sơ của Trang đã gỡ', () => {
   const m = mayApLuc();
-  fs.truncateSync(path.join(m.ngoai, 'f_1'), 400 * 2 ** 20); // vượt ngân sách 300 MB
+  fs.truncateSync(path.join(m.ngoai, 'f_1'), 400 * 2 ** 20); // vượt trần của Trang
   taoCu(m.data, 'ho-so/fb-cu/Default/Cookies', 2, 'c'.repeat(2 ** 20));
   const tamDo = taoCu(m.data, 'config.json.tmp', 2);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xkfb-donrac-tmp2-'));
@@ -246,7 +282,7 @@ test('donRac: dọn cả cache Chrome, tệp ghi dở, thư mục tạm hệ th�
 
   const kq = donRac({ now: NOW, data: m.data, home: m.home, tmp });
 
-  assert.equal(fs.existsSync(m.ngoai), false, 'cache vượt ngân sách bị xoá');
+  assert.equal(fs.existsSync(path.join(m.ngoai, 'f_1')), false, 'cache vượt ngân sách bị xoá');
   assert.equal(fs.existsSync(tamDo), false, 'tệp ghi dở bị xoá');
   assert.equal(fs.existsSync(path.join(tmp, 'xkfb-cu')), false, 'thư mục tạm cũ bị xoá');
   assert.equal(fs.readFileSync(path.join(m.data, 'ho-so', 'fb-a', 'Default', 'Cookies'), 'utf8'), 'cookie');

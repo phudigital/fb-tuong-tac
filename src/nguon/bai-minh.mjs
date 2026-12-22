@@ -35,7 +35,7 @@ export async function chay(phien) {
     ghiHang(trang.ma, hang);
     phien.ghi(`sổ chờ ghé: xong thêm ${xong}, bỏ ${bo}, còn chờ ${dangCho(hang).length}`);
   }
-  // Người đã ghé từ trước khi có tính năng này: theo dõi bù vài người mỗi lượt.
+  // Người đã ghé (từ mọi nguồn) mà nay đang theo dõi Trang: theo dõi bù vài người mỗi lượt.
   if (nguon.theoDoiLai) await theoDoiBu(phien);
 }
 

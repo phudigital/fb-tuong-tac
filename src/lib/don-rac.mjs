@@ -1,5 +1,5 @@
 // Dọn rác phần mềm sinh ra: cắt nhật ký / sổ ghi theo ngày, xoá tệp tạm cũ và tệp ghi dở, cắt log dịch vụ,
-// cache web Chrome vượt ngân sách (kể cả phần Chrome để ở ~/Library/Caches), mục xkfb-* cũ trong thư mục tạm hệ thống.
+// cache web Chrome cũ hoặc vượt ngân sách (kể cả phần Chrome để ở ~/Library/Caches), mục xkfb-* cũ trong thư mục tạm hệ thống.
 // Ổ thấp thì xoá sạch cache web (donKhiOThap). Chrome mất cha: rac-chrome.mjs.
 // Không đụng: config.json, đăng nhập trong ho-so/ (chỉ xoá đúng thư mục cache), hồ sơ của Trang đã gỡ (chỉ báo),
 // bất cứ gì của hồ sơ đang mở Chrome, tam-dung.json, lich-da-chay.json, dang-nhap.json, firefox-tu-lay.json, mood-hien.json,
@@ -9,12 +9,13 @@ import path from 'node:path';
 import { DATA, ghi, docCauHinh, baoZalo } from './chung.mjs';
 import { khongGheLai } from './nguon.mjs';
 import os from 'node:os';
-import { donCacheWeb, dungLuong, kichThuocCacheWeb, hoSoMoCoi, donChromeMoCoi } from './rac-chrome.mjs';
+import { donCacheWeb, nganSachTrang, dungLuong, kichThuocCacheWeb, hoSoMoCoi, donChromeMoCoi } from './rac-chrome.mjs';
 
 // tamDoGio: tệp ghi dở (*.tmp, *.tam) của một lần ghi-rồi-đổi-tên bị ngắt; tamHeThongGio: mục xkfb-* trong thư mục tạm hệ thống.
 export const GIU = { nhatKyNgay: 30, soGhiNgay: 60, tamNgay: 14, loiNgay: 7, logByte: 1_048_576, tamDoGio: 1, tamHeThongGio: 24 };
-// Ổ thấp: dưới `thapByte` thì xoá sạch cache web Chrome (tối đa mỗi `moiGio` giờ một lần); dọn xong vẫn dưới `baoByte` thì báo người.
-export const O_DIA = { thapByte: 5 * 2 ** 30, baoByte: 2 * 2 ** 30, moiGio: 1 };
+// Ổ hẹp: dưới `hepByte` thì ngân sách cache web còn một nửa. Ổ thấp: dưới `thapByte` thì xoá sạch cache web Chrome
+// (mỗi mức tối đa `moiGio` giờ một lần); dọn xong vẫn dưới `baoByte` thì báo người.
+export const O_DIA = { hepByte: 10 * 2 ** 30, thapByte: 5 * 2 ** 30, baoByte: 2 * 2 ** 30, moiGio: 1 };
 const NGAY = 86400_000;
 const LOG_DICH_VU = /-(out|err)\.log$/;
 const TEP_NGAY_NHIP = /^(\d{4}-\d{2}-\d{2}).*\.json$/;
@@ -203,7 +204,7 @@ export function donRac({ now = new Date(), data = DATA, home = os.homedir(), tmp
   const nTamDo = donTamDo({ data, now });
   if (nTamDo) chiTiet.push(`xoá ${nTamDo} tệp ghi dở (*.tmp, *.tam)`);
   const dsMa = dsMaCauHinh(data);
-  chiTiet.push(...donCacheWeb({ data, home, dsMa, dangMo }).chiTiet);
+  chiTiet.push(...donCacheWeb({ data, home, dsMa, dangMo, now: +now, nganSach: nganSachHienTai({ data }) }).chiTiet);
   const tam = donTamHeThong({ tmp, now });
   if (tam.n) chiTiet.push(`thư mục tạm hệ thống: xoá ${tam.n} mục xkfb-* cũ`);
 
@@ -257,7 +258,7 @@ export function donTamHeThong({ tmp = os.tmpdir(), now = new Date() } = {}) {
   return kq;
 }
 
-// Mốc các lần dọn: { luc: lần dọn hằng ngày, apLuc: lần dọn vì ổ thấp }.
+// Mốc các lần dọn: { luc: lần dọn hằng ngày, apLuc: lần dọn vì ổ thấp, hepLuc: lần tỉa vì ổ hẹp }.
 const tepDau = (data) => path.join(data, '.don-rac.json');
 function docDau(data) {
   let o = {};
@@ -301,9 +302,25 @@ export function dsMaCauHinh(data = DATA) {
   }
 }
 
+/** Byte cache web cho phép mỗi Trang lúc này: theo số Trang trong cấu hình (không đọc được thì đếm hồ sơ) và ổ còn trống. Không ném lỗi. */
+export function nganSachHienTai({ data = DATA, oTrong: doO = oTrong } = {}) {
+  let hep = false;
+  try {
+    hep = doO(data) < O_DIA.hepByte;
+  } catch {}
+  let so = dsMaCauHinh(data)?.length;
+  if (!so) {
+    try {
+      so = fs.readdirSync(path.join(data, 'ho-so'), { withFileTypes: true }).filter((e) => e.isDirectory()).length;
+    } catch {}
+  }
+  return nganSachTrang(so || 1, { hep });
+}
+
 /**
  * Ổ thấp (< O_DIA.thapByte): xoá sạch cache web Chrome của mọi Trang không mở Chrome, tối đa mỗi giờ một lần.
- * Trả null khi ổ còn đủ / vừa dọn / không đo được ổ / mọi Trang đang mở Chrome (vòng sau thử lại).
+ * Ổ hẹp (< O_DIA.hepByte): chỉ tỉa cache theo ngân sách một nửa, tối đa mỗi giờ một lần.
+ * Trả null khi ổ còn đủ / vừa dọn / không đo được ổ / mọi Trang đang mở Chrome (vòng sau thử lại) / ổ hẹp mà không có gì để tỉa.
  * Ngược lại { truoc, sau, byte, canBao } — canBao: dọn xong ổ vẫn dưới O_DIA.baoByte.
  */
 export function donKhiOThap({ now = new Date(), data = DATA, home, oTrong: doO = oTrong, dangMo } = {}) {
@@ -313,18 +330,24 @@ export function donKhiOThap({ now = new Date(), data = DATA, home, oTrong: doO =
   } catch {
     return null;
   }
-  if (!(truoc < O_DIA.thapByte)) return null;
-  const cach = now - Date.parse(docDau(data).apLuc);
+  if (!(truoc < O_DIA.hepByte)) return null;
+  const thap = truoc < O_DIA.thapByte;
+  const cach = now - Date.parse(docDau(data)[thap ? 'apLuc' : 'hepLuc']);
   if (cach >= 0 && cach < O_DIA.moiGio * 3600_000) return null;
-  const kq = donCacheWeb({ data, home, dsMa: dsMaCauHinh(data), sach: true, dangMo });
-  if (!kq.byte && kq.boQua) return null;
-  ghiDau(data, { apLuc: now.toISOString() });
+  const kq = donCacheWeb({ data, home, dsMa: dsMaCauHinh(data), sach: thap, now: +now, nganSach: nganSachHienTai({ data, oTrong: () => truoc }), dangMo });
+  if (!thap) {
+    ghiDau(data, { hepLuc: now.toISOString() });
+    if (!kq.byte) return null;
+  } else {
+    if (!kq.byte && kq.boQua) return null;
+    ghiDau(data, { apLuc: now.toISOString() });
+  }
   let sau = truoc;
   try {
     sau = doO(data);
   } catch {}
   const gb = (n) => (n / 2 ** 30).toFixed(1);
-  if (kq.byte) ghi(`[don-rac] ổ thấp: còn ${gb(truoc)} GB → xoá ${Math.round(kq.byte / 1048576)} MB cache Chrome → còn ${gb(sau)} GB`);
+  if (kq.byte) ghi(`[don-rac] ổ ${thap ? 'thấp' : 'hẹp'}: còn ${gb(truoc)} GB → xoá ${Math.round(kq.byte / 1048576)} MB cache Chrome → còn ${gb(sau)} GB`);
   return { truoc, sau, byte: kq.byte, canBao: sau < O_DIA.baoByte };
 }
 

@@ -149,8 +149,9 @@ export function ghiLanTuLay(ma, now = Date.now()) {
 /**
  * Nạp đăng nhập Facebook từ Firefox vào hồ sơ Chrome của Trang rồi chuyển sang danh nghĩa Trang.
  * Kiểm bằng /me; sai thì trả lại cookie cũ. Trả { url, idTrang }. Ném lỗi có lý do dễ đọc.
+ * tuTinHieu: nơi gọi tự xử lý tín hiệu dừng (xem moTrinhDuyet).
  */
-export async function layDangNhapFirefox(cfg, trang, { hoSo } = {}) {
+export async function layDangNhapFirefox(cfg, trang, { hoSo, tuTinHieu = false } = {}) {
   const { moTrinhDuyet } = await import('./trinh-duyet.mjs');
   const { giuKhoa, nhaKhoa, dangChay } = await import('./khoa-chay.mjs');
   const ma = trang.ma;
@@ -164,7 +165,7 @@ export async function layDangNhapFirefox(cfg, trang, { hoSo } = {}) {
   let ctx;
   try {
     let page;
-    ({ ctx, page } = await moTrinhDuyet(ma, { headless: true }));
+    ({ ctx, page } = await moTrinhDuyet(ma, { headless: true, tuTinHieu }));
     const laFb = /(^|\.)facebook\.com$/;
     const cu = (await ctx.cookies()).filter((c) => laFb.test(c.domain.replace(/^\./, '')));
     let idTrang = trang.idTrang || cu.find((c) => c.name === 'i_user')?.value || null;
