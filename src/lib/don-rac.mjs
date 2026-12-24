@@ -3,6 +3,7 @@
 // Ổ thấp thì xoá sạch cache web (donKhiOThap). Chrome mất cha: rac-chrome.mjs.
 // Không đụng: config.json, đăng nhập trong ho-so/ (chỉ xoá đúng thư mục cache), hồ sơ của Trang đã gỡ (chỉ báo),
 // bất cứ gì của hồ sơ đang mở Chrome, tam-dung.json, lich-da-chay.json, dang-nhap.json, firefox-tu-lay.json, mood-hien.json,
+// tang-truong.json (tự cắt sau 6 tháng),
 // khoá đang chạy, hàng đợi sổ ghé, rác không phải của phần mềm này.
 import fs from 'node:fs';
 import path from 'node:path';

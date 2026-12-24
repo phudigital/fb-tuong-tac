@@ -1,14 +1,15 @@
-// Cửa sổ chính: Tổng quan · Nhật ký · Hoạt động · Cấu hình · Cập nhật.
+// Cửa sổ chính: Tổng quan · Tăng trưởng · Nhật ký · Hoạt động · Cấu hình · Cập nhật.
 import SwiftUI
 import Cocoa
 import UniformTypeIdentifiers
 
 enum Muc: String, CaseIterable, Identifiable {
-    case tongQuan = "Tổng quan", nhatKy = "Nhật ký", hoatDong = "Hoạt động", cauHinh = "Cấu hình", capNhat = "Cập nhật"
+    case tongQuan = "Tổng quan", tangTruong = "Tăng trưởng", nhatKy = "Nhật ký", hoatDong = "Hoạt động", cauHinh = "Cấu hình", capNhat = "Cập nhật"
     var id: String { rawValue }
     var bieuTuong: String {
         switch self {
         case .tongQuan: return "gauge.with.dots.needle.33percent"
+        case .tangTruong: return "chart.line.uptrend.xyaxis"
         case .nhatKy: return "text.alignleft"
         case .hoatDong: return "list.bullet.rectangle"
         case .cauHinh: return "slider.horizontal.3"
@@ -57,6 +58,7 @@ struct CuaSoChinh: View {
             Group {
                 switch dh.muc {
                 case .tongQuan: ManTongQuan()
+                case .tangTruong: ManTangTruong()
                 case .nhatKy: ManNhatKy()
                 case .hoatDong: ManHoatDong()
                 case .cauHinh: ManCauHinh()

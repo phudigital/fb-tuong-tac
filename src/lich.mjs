@@ -8,6 +8,7 @@ import { docSo } from './lib/so-ghi.mjs';
 import { chayNguon } from './lib/phien.mjs';
 import { donDep } from './lib/don-rac.mjs';
 import { ghiDoiMood } from './lib/mood-doi.mjs';
+import { tangTruongDinhKy } from './lib/tang-truong.mjs';
 
 const daChay = docDaChay(); // "<ngày>|<mã>|<nguồn>|<HH:MM>" — giữ qua lần khởi động lại
 const lech = new Map(); // lệch phút ngẫu nhiên cố định cho từng mốc trong ngày
@@ -35,6 +36,7 @@ while (true) {
   } catch (e) {
     ghi(`[lich] mood: ${e.message}`);
   }
+  await tangTruongDinhKy(cfg); // số người theo dõi mỗi Trang, 6 giờ một lần (chỉ đọc API, không ném lỗi)
   if (cauHinhNhip(cfg).bat !== false) {
     await luotNhip(cfg);
     await ngu(60_000);

@@ -117,6 +117,7 @@ final class UngDung: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDe
             if let l = kho.loiTrangThai { menu.addItem(dongChu(String(l.prefix(80)))) }
         }
         menu.addItem(.separator())
+        menu.addItem(muc("Tăng trưởng người theo dõi", #selector(moTangTruong), tuongTrung: "chart.line.uptrend.xyaxis"))
         menu.addItem(muc("Nhật ký trực tiếp", #selector(moNhatKy), phim: "l", tuongTrung: "text.alignleft"))
         menu.addItem(muc("Cấu hình…", #selector(moCauHinh), phim: ",", tuongTrung: "slider.horizontal.3"))
         let cuaSo = muc("Chạy có cửa sổ Chrome (xem trực tiếp)", #selector(batTatCuaSo), tuongTrung: "eye", bat: kho.trangThai != nil)
@@ -228,6 +229,7 @@ final class UngDung: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDe
     @objc func layTuFirefoxTatCa() { DieuHuong.chung.muc = .tongQuan; moCuaSo(); LayLoat.chung.mo() }
     @objc func batTatCuaSo() { kho.dieuKhien(["cua-so", kho.trangThai?.coCuaSo == true ? "tat" : "bat"]) }
     @objc func moCuaSoTuMenu() { moCuaSo() }
+    @objc func moTangTruong() { DieuHuong.chung.muc = .tangTruong; moCuaSo() }
     @objc func moNhatKy() { DieuHuong.chung.muc = .nhatKy; moCuaSo() }
     @objc func moCauHinh() { DieuHuong.chung.muc = .cauHinh; moCuaSo() }
     @objc func moCapNhat() { DieuHuong.chung.muc = .capNhat; moCuaSo() }

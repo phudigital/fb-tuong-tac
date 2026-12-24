@@ -29,6 +29,7 @@ App tự cài 2 dịch vụ nền (launchd): `vn.pdl.xay-kenh-facebook` chạy l
 - **Cửa sổ** (bấm "Mở Xây Kênh Facebook…"):
   - *Tổng quan*: tình trạng từng Trang, hạn mức hôm nay, việc cần xử lý; dòng **Đăng nhập: x/y Trang tốt** với nút
     **Kiểm đăng nhập** (xem mục dưới).
+  - *Tăng trưởng*: số người theo dõi từng Trang và cả nhóm trong 7 ngày / 1 / 3 / 6 tháng (xem [Tăng trưởng](#tăng-trưởng)).
   - *Nhật ký*: xem trực tiếp (dòng mới nhất ở trên), lọc theo loại (bình luận / cảm xúc / lỗi / chạy thử) và theo Trang,
     tìm chữ; nút ⋯ → **Dọn rác ngay…**.
   - *Hoạt động*: bảng mọi cảm xúc, bình luận, lỗi; bấm đúp để mở bài.
@@ -51,6 +52,19 @@ Mỗi thẻ Trang có một dòng đăng nhập:
 **Kiểm đăng nhập** mở Chrome ẩn từng Trang, vào `facebook.com/me` xem có bị đẩy ra trang đăng nhập / checkpoint và có ra
 đúng link Trang không — chỉ đọc, không tương tác; Trang đang chạy lượt thì bỏ qua. Dòng lệnh:
 `node src/dieu-khien.mjs kiem-dang-nhap [ma]`. Kết quả lưu ở `dang-nhap.json` trong thư mục dữ liệu.
+
+## Tăng trưởng
+
+Mục **Tăng trưởng** trong cửa sổ (hoặc ở thanh menu) cho xem kênh lớn lên thế nào: tổng người theo dõi, tăng ròng và % so với đầu kỳ,
+kỳ liền trước, trung bình mỗi ngày, số theo dõi mới / bỏ; đường tổng, cột tăng giảm mỗi ngày (3 và 6 tháng thì mỗi tuần); bảng so các
+Trang — bấm một dòng để xem riêng Trang đó. Mặc định 7 ngày.
+
+- Số lấy từ Facebook Insights qua Worker mxh (`mxhApi` trong cấu hình, chỉ đọc). Trang khớp với tài khoản trên Worker theo `maApi`,
+  rồi `ma`, rồi tên trùng khít. Không có `mxhApi` thì mục này để trống, phần còn lại của app chạy như thường.
+- Lần đầu lấy lùi đủ 6 tháng; sau đó dịch vụ nền cập nhật 6 giờ một lần (lỗi thì 1 giờ sau thử lại), mở mục mà số cũ quá 1 giờ
+  hoặc bấm ⟳ thì lấy ngay. Lỗi mạng không làm mất số đã có.
+- Lưu ở `tang-truong.json`: mỗi Trang mỗi ngày một dòng `[tổng, mới, bỏ]`, tự cắt sau 184 ngày — 6 Trang khoảng 30 KB.
+- Ngày tính theo Facebook (giờ Thái Bình Dương), chốt khoảng 14–15 giờ hôm sau giờ Việt Nam; số ngày cuối còn thay đổi.
 
 ## Dọn rác
 
@@ -239,7 +253,7 @@ XKFB_DATA=./data node src/chay-nhip.mjs --den 22:00 --moi-gio 5-10 --moi-dot 20 
 # bộ bình luận tương tác chéo: mỗi Trang 3–5 bình luận/giờ, tối đa 2 câu mỗi lượt, xoay vòng Trang × nhóm
 XKFB_DATA=./data node src/chay-binh-luan.mjs --trang fb-a,fb-b --nhom https://www.facebook.com/groups/<id> --nhom … --moi-gio 3-5 --den 22:00
 #   ghé 5–10 người/giờ đến 22:00; cứ 20 người nghỉ 30 phút, mỗi lần nghỉ sau dài hơn 15 phút (thêm --nhom <url> để ghé người trong nhóm)
-node src/dieu-khien.mjs trang-thai | tam-dung <ma> 24 | bo-tam-dung <ma> | bat <ma> | tat <ma> | thu-ai | kiem-dang-nhap [ma] | don-rac
+node src/dieu-khien.mjs trang-thai | tam-dung <ma> 24 | bo-tam-dung <ma> | bat <ma> | tat <ma> | thu-ai | kiem-dang-nhap [ma] | don-rac | tang-truong [--cap-nhat]
 node src/dieu-khien.mjs mood | mood <ma> <mood|khong> [--xem] | mood --tat-ca <mood|khong> [--xem]
 bash macos/dong-goi.sh        # đóng gói → dist/Xay-Kenh-Facebook-<phiên bản>.zip
 bash macos/cai-dat.sh         # đóng gói + cài vào ~/Applications (chờ lượt đang chạy xong)
@@ -252,7 +266,7 @@ Không đặt `XKFB_DATA` thì dùng `./data` trong thư mục dự án.
   `dang-nhap.mjs`, `lay-tu-firefox.mjs` (lấy đăng nhập từ Firefox, `lib/firefox.mjs`), `dieu-khien.mjs` (lệnh cho app), `mcp.mjs` (máy chủ MCP), `nguon/` (bảng tin, nhóm, bài của Trang),
   `lib/` (đọc bảng tin, AI chấm bài, ghé người, sổ ghi + hạn mức, phiên Chrome, khoá chạy).
 - `macos/` — app SwiftUI/AppKit: `main.swift` (thanh menu), `CuaSo.swift` (cửa sổ), `CauHinh.swift`, `Kho.swift`,
-  `CapNhat.swift` (cập nhật từ GitHub), `MoiTruong.swift` (tìm Node, launchd), `cong-cu/ve-icon.swift` (vẽ icon).
+  `ManTangTruong.swift` (biểu đồ người theo dõi), `CapNhat.swift` (cập nhật từ GitHub), `MoiTruong.swift` (tìm Node, launchd), `cong-cu/ve-icon.swift` (vẽ icon).
 
 ### Phát hành bản mới
 

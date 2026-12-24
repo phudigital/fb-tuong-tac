@@ -8,6 +8,7 @@
 //   node src/dieu-khien.mjs mood                  JSON {mood, trang}: mọi mood (có sẵn đã sửa kèm goc) và mood từng Trang
 //   node src/dieu-khien.mjs mood <ma>|--tat-ca <maMood>|khong [--xem]   gắn / bỏ mood, in JSON kết quả từng Trang (--xem: không ghi)
 //   node src/dieu-khien.mjs don-rac               dọn rác ngay (nhật ký, tệp tạm, cache Chrome vượt ngân sách, Chrome mồ côi), in JSON {truoc,sau,chiTiet,tomTat,canhBao}
+//   node src/dieu-khien.mjs tang-truong [--cap-nhat]   JSON số người theo dõi theo ngày (--cap-nhat: lấy số mới trước)
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -21,6 +22,7 @@ import { donRac, ghiKetQua } from './lib/don-rac.mjs';
 import { donChromeMoCoi } from './lib/rac-chrome.mjs';
 import { dsMood, MOOD, MOOD_SAN } from './lib/mood.mjs';
 import { doiMood, ghiDoiMood } from './lib/mood-doi.mjs';
+import { docTangTruong, capNhatTangTruong } from './lib/tang-truong.mjs';
 import { cauHinhNhip, nhipTrangThai, docNhip, luotKe } from './lib/lich-nhip.mjs';
 
 function mocKeTiep(lich, bay = phutVN()) {
@@ -189,6 +191,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     case 'mood':
       console.log(JSON.stringify(lenhMood(process.argv.slice(3))));
       break;
+    case 'tang-truong':
+      console.log(JSON.stringify(ma === '--cap-nhat' ? await capNhatTangTruong(docCauHinh()) : docTangTruong()));
+      break;
     case 'tam-dung':
       layTrang(docCauHinh(), ma);
       tamDung(ma, Number(thamSo) || 24, 'tạm dừng tay từ app');
@@ -243,7 +248,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       break;
     }
     default:
-      console.error('Lệnh: trang-thai | mood [<ma>|--tat-ca <maMood>|khong [--xem]] | kiem-dang-nhap [ma] | don-rac | tam-dung <ma> <giờ> | bo-tam-dung <ma> | bat <ma> | tat <ma> | thu-ai');
+      console.error('Lệnh: trang-thai | mood [<ma>|--tat-ca <maMood>|khong [--xem]] | kiem-dang-nhap [ma] | don-rac | tang-truong [--cap-nhat] | tam-dung <ma> <giờ> | bo-tam-dung <ma> | bat <ma> | tat <ma> | thu-ai');
       process.exit(1);
   }
 }

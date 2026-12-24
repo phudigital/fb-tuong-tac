@@ -19,7 +19,7 @@ const GIU_NGAY = 30; // dòng đã xong / đã bỏ giữ 30 ngày để không 
 
 export const batApi = (cfg) => Boolean(cfg?.mxhApi?.url && cfg?.mxhApi?.khoaFile);
 
-const moRong = (p) => String(p || '').replace(/^~(?=\/|$)/, os.homedir());
+export const moRong = (p) => String(p || '').replace(/^~(?=\/|$)/, os.homedir());
 
 // ---- Sổ (thuần + đọc/ghi file) ----
 export function docHang(ma, thuMuc = THU_MUC()) {
